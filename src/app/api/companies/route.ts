@@ -87,61 +87,71 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Helper: convert empty strings to null for optional fields
+    // Helper: convert empty/missing strings to null for optional fields
     const orNull = (val: unknown): string | null =>
       typeof val === "string" && val.trim() !== "" ? val.trim() : null;
 
-    // Helper: convert empty strings to undefined for optional enums
-    const orUndef = (val: unknown) =>
-      typeof val === "string" && val.trim() !== "" ? val.trim() : undefined;
+    // Build data object, only including optional fields when they have values
+    // This avoids sending empty strings or undefined to Prisma for enum fields
+    const data: Record<string, unknown> = {
+      name: name.trim(),
+      ownerId,
+      mainPhone: orNull(mainPhone),
+      mainEmail: orNull(mainEmail),
+      tradingName: orNull(tradingName),
+      registrationNumber: orNull(registrationNumber),
+      vatNumber: orNull(vatNumber),
+      website: orNull(website),
+      linkedIn: orNull(linkedIn),
+      industry: orNull(industry),
+      addressLine1: orNull(addressLine1),
+      addressLine2: orNull(addressLine2),
+      city: orNull(city),
+      county: orNull(county),
+      postcode: orNull(postcode),
+      country: (typeof country === "string" && country.trim()) ? country.trim() : "United Kingdom",
+      source: orNull(source),
+      description: orNull(description),
+      ecommercePlatforms: ecommercePlatforms || [],
+      currentCouriers: currentCouriers || [],
+      parcelsPerWeek: parcelsPerWeek ? parseInt(String(parcelsPerWeek)) : null,
+      marginPerShipment: marginPerShipment ? parseFloat(String(marginPerShipment)) : null,
+      totalWeeklyMargin: totalWeeklyMargin ? parseFloat(String(totalWeeklyMargin)) : null,
+      competitorPricing: orNull(competitorPricing),
+    };
+
+    // Only set enum fields if they have a valid value — omitting them lets Prisma use defaults
+    if (status && typeof status === "string" && status.trim()) {
+      data.status = status.trim();
+    }
+    if (leadPriority && typeof leadPriority === "string" && leadPriority.trim()) {
+      data.leadPriority = leadPriority.trim();
+    }
+    if (size && typeof size === "string" && size.trim()) {
+      data.size = size.trim();
+    }
+    if (annualRevenue && typeof annualRevenue === "string" && annualRevenue.trim()) {
+      data.annualRevenue = annualRevenue.trim();
+    }
+
+    // Handle tags — add to data object if provided
+    if (tags && Array.isArray(tags) && tags.length > 0) {
+      data.tags = {
+        create: await Promise.all(
+          (tags as string[]).map(async (tagName: string) => {
+            const tag = await prisma.tag.upsert({
+              where: { name: tagName },
+              update: {},
+              create: { name: tagName },
+            });
+            return { tagId: tag.id };
+          })
+        ),
+      };
+    }
 
     const company = await prisma.company.create({
-      data: {
-        name: name.trim(),
-        ownerId,
-        tradingName: orNull(tradingName),
-        registrationNumber: orNull(registrationNumber),
-        vatNumber: orNull(vatNumber),
-        website: orNull(website),
-        linkedIn: orNull(linkedIn),
-        industry: orNull(industry),
-        annualRevenue: orUndef(annualRevenue) as typeof annualRevenue,
-        size: orUndef(size) as typeof size,
-        mainPhone: orNull(mainPhone),
-        mainEmail: orNull(mainEmail),
-        addressLine1: orNull(addressLine1),
-        addressLine2: orNull(addressLine2),
-        city: orNull(city),
-        county: orNull(county),
-        postcode: orNull(postcode),
-        country: orNull(country) || "United Kingdom",
-        status: orUndef(status) as typeof status || "PROSPECT",
-        leadPriority: orUndef(leadPriority) as typeof leadPriority,
-        source: orNull(source),
-        description: orNull(description),
-        ecommercePlatforms: ecommercePlatforms || [],
-        currentCouriers: currentCouriers || [],
-        parcelsPerWeek: parcelsPerWeek ? parseInt(parcelsPerWeek) : null,
-        marginPerShipment: marginPerShipment ? parseFloat(marginPerShipment) : null,
-        totalWeeklyMargin: totalWeeklyMargin ? parseFloat(totalWeeklyMargin) : null,
-        competitorPricing: orNull(competitorPricing),
-        ...(tags && tags.length > 0
-          ? {
-              tags: {
-                create: await Promise.all(
-                  (tags as string[]).map(async (tagName: string) => {
-                    const tag = await prisma.tag.upsert({
-                      where: { name: tagName },
-                      update: {},
-                      create: { name: tagName },
-                    });
-                    return { tagId: tag.id };
-                  })
-                ),
-              },
-            }
-          : {}),
-      },
+      data: data as Parameters<typeof prisma.company.create>[0]["data"],
       include: {
         tags: {
           include: {
@@ -154,8 +164,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(company, { status: 201 });
   } catch (error) {
     console.error("Error creating company:", error);
+    const message = error instanceof Error ? error.message : "Failed to create company";
     return NextResponse.json(
-      { error: "Failed to create company" },
+      { error: message },
       { status: 500 }
     );
   }
