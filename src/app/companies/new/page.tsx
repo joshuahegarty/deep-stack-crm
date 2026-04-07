@@ -348,8 +348,8 @@ export default function NewCompanyPage() {
     name: "",
     tradingName: "",
     industry: "",
-    size: "MICRO",
-    annualRevenue: "UNDER_100K",
+    size: "" as CompanySize,
+    annualRevenue: "" as AnnualRevenue,
     website: "",
     mainPhone: "",
     mainEmail: "",
@@ -389,9 +389,23 @@ export default function NewCompanyPage() {
     setError(null);
 
     try {
+      // Convert empty strings to undefined so the API can treat them as null
+      const orUndef = (val: string) => val.trim() || undefined;
       const payload = {
         ...formData,
-        leadPriority: formData.leadPriority || undefined,
+        tradingName: orUndef(formData.tradingName),
+        industry: orUndef(formData.industry),
+        size: orUndef(formData.size),
+        annualRevenue: orUndef(formData.annualRevenue),
+        website: orUndef(formData.website),
+        linkedIn: orUndef(formData.linkedIn),
+        addressLine2: orUndef(formData.addressLine2),
+        county: orUndef(formData.county),
+        description: orUndef(formData.description),
+        registrationNumber: orUndef(formData.registrationNumber),
+        vatNumber: orUndef(formData.vatNumber),
+        leadPriority: orUndef(formData.leadPriority),
+        competitorPricing: orUndef(formData.competitorPricing),
         parcelsPerWeek: formData.parcelsPerWeek || undefined,
         marginPerShipment: formData.marginPerShipment || undefined,
         totalWeeklyMargin: formData.totalWeeklyMargin || undefined,
@@ -512,6 +526,7 @@ export default function NewCompanyPage() {
                     className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent appearance-none bg-white"
                     style={selectStyle}
                   >
+                    <option value="">Select size</option>
                     <option value="SOLE_TRADER">Sole Trader (1 employee)</option>
                     <option value="MICRO">Micro (2-9 employees)</option>
                     <option value="SMALL">Small (10-49 employees)</option>
@@ -532,6 +547,7 @@ export default function NewCompanyPage() {
                     className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent appearance-none bg-white"
                     style={selectStyle}
                   >
+                    <option value="">Select revenue</option>
                     <option value="UNDER_100K">Under £100k</option>
                     <option value="FROM_100K_TO_500K">£100k-£500k</option>
                     <option value="FROM_500K_TO_1M">£500k-£1M</option>
@@ -595,26 +611,28 @@ export default function NewCompanyPage() {
               <div className="grid grid-cols-2 gap-6 mb-6">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Main Phone
+                    Main Phone *
                   </label>
                   <input
                     type="tel"
                     name="mainPhone"
                     value={formData.mainPhone}
                     onChange={handleChange}
+                    required
                     className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
                   />
                 </div>
 
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Main Email
+                    Main Email *
                   </label>
                   <input
                     type="email"
                     name="mainEmail"
                     value={formData.mainEmail}
                     onChange={handleChange}
+                    required
                     className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
                   />
                 </div>
@@ -643,13 +661,14 @@ export default function NewCompanyPage() {
 
               <div className="mb-6">
                 <label className="block text-sm font-medium text-slate-700 mb-2">
-                  Address Line 1
+                  Address Line 1 *
                 </label>
                 <input
                   type="text"
                   name="addressLine1"
                   value={formData.addressLine1}
                   onChange={handleChange}
+                  required
                   className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
                 />
               </div>
@@ -670,13 +689,14 @@ export default function NewCompanyPage() {
               <div className="grid grid-cols-3 gap-6 mb-6">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-2">
-                    City
+                    City *
                   </label>
                   <input
                     type="text"
                     name="city"
                     value={formData.city}
                     onChange={handleChange}
+                    required
                     className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
                   />
                 </div>
@@ -696,13 +716,14 @@ export default function NewCompanyPage() {
 
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Postcode
+                    Postcode *
                   </label>
                   <input
                     type="text"
                     name="postcode"
                     value={formData.postcode}
                     onChange={handleChange}
+                    required
                     className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
                   />
                 </div>
@@ -738,7 +759,7 @@ export default function NewCompanyPage() {
               <div className="grid grid-cols-3 gap-6 mb-6">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Status
+                    Status *
                   </label>
                   <select
                     name="status"
@@ -758,16 +779,17 @@ export default function NewCompanyPage() {
 
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Lead Priority
+                    Lead Priority *
                   </label>
                   <select
                     name="leadPriority"
                     value={formData.leadPriority}
                     onChange={handleChange}
+                    required
                     className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent appearance-none bg-white"
                     style={selectStyle}
                   >
-                    <option value="">No priority set</option>
+                    <option value="">Select priority</option>
                     <option value="HIGH">High</option>
                     <option value="MEDIUM">Medium</option>
                     <option value="LOW">Low</option>
@@ -776,12 +798,13 @@ export default function NewCompanyPage() {
 
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Lead Source
+                    Lead Source *
                   </label>
                   <select
                     name="source"
                     value={formData.source}
                     onChange={handleChange}
+                    required
                     className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent appearance-none bg-white"
                     style={selectStyle}
                   >
@@ -822,7 +845,20 @@ export default function NewCompanyPage() {
 
               <TagInput
                 tags={formData.tags}
-                onChange={(tags) => setFormData((prev) => ({ ...prev, tags }))}
+                onChange={(tags) => {
+                  // Auto-add matching courier names when a tag is added
+                  const newTags = tags.filter((t) => !formData.tags.includes(t));
+                  let updatedCouriers = [...formData.currentCouriers];
+                  for (const tag of newTags) {
+                    const matchedCourier = COURIER_OPTIONS.find(
+                      (c) => c.toLowerCase() === tag.toLowerCase()
+                    );
+                    if (matchedCourier && !updatedCouriers.includes(matchedCourier)) {
+                      updatedCouriers.push(matchedCourier);
+                    }
+                  }
+                  setFormData((prev) => ({ ...prev, tags, currentCouriers: updatedCouriers }));
+                }}
               />
             </div>
 
