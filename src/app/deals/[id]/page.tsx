@@ -4,8 +4,28 @@ import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import PageHeader from "@/components/page-header";
 import Badge from "@/components/badge";
-import { ChevronLeft, Building2, DollarSign, Target } from "lucide-react";
+import { ChevronLeft, Building2, DollarSign, Target, Package, TrendingUp, Globe, Phone, Mail, ExternalLink } from "lucide-react";
 import { format } from "date-fns";
+
+interface Company {
+  id: string;
+  name: string;
+  tradingName?: string;
+  status?: string;
+  industry?: string;
+  size?: string;
+  website?: string;
+  mainPhone?: string;
+  mainEmail?: string;
+  leadPriority?: string;
+  source?: string;
+  ecommercePlatforms?: string[];
+  currentCouriers?: string[];
+  parcelsPerWeek?: number;
+  marginPerShipment?: string | number;
+  totalWeeklyMargin?: string | number;
+  competitorPricing?: string;
+}
 
 interface Deal {
   id: string;
@@ -17,8 +37,8 @@ interface Deal {
   closedAt?: string;
   description?: string;
   stageId: string;
-  stage: { id: string; name: string; isWon: boolean; isLost: boolean };
-  company?: { id: string; name: string } | null;
+  stage: { id: string; name: string; isWon: boolean; isLost: boolean; probability: number };
+  company?: Company | null;
   owner: { name: string };
   createdAt: string;
 }
@@ -26,6 +46,7 @@ interface Deal {
 interface PipelineStage {
   id: string;
   name: string;
+  probability: number;
 }
 
 export default function DealDetailPage() {
@@ -80,14 +101,17 @@ export default function DealDetailPage() {
 
       if (!res.ok) throw new Error("Failed to update stage");
 
+      const updatedDeal = await res.json();
       const newStage = stages.find((s) => s.id === newStageId);
-      if (newStage) {
-        setDeal({
-          ...deal,
-          stageId: newStageId,
-          stage: { ...newStage, isWon: newStage.id === newStageId ? false : deal.stage.isWon, isLost: false },
-        });
-      }
+      setDeal({
+        ...deal,
+        ...updatedDeal,
+        value: updatedDeal.value ? parseFloat(String(updatedDeal.value)) : undefined,
+        stage: newStage
+          ? { id: newStage.id, name: newStage.name, probability: newStage.probability, isWon: false, isLost: false }
+          : deal.stage,
+        stageId: newStageId,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update stage");
     } finally {
@@ -118,11 +142,16 @@ export default function DealDetailPage() {
     );
   }
 
-  const getStageVariant = (stage: Deal["stage"]): "success" | "warning" | "error" | "info" | "neutral" => {
-    if (stage.isWon) return "success";
-    if (stage.isLost) return "error";
-    return "info";
+  const priorityColour = (priority?: string) => {
+    if (priority === "HIGH") return "bg-red-100 text-red-700";
+    if (priority === "MEDIUM") return "bg-amber-100 text-amber-700";
+    if (priority === "LOW") return "bg-green-100 text-green-700";
+    return "bg-slate-100 text-slate-600";
   };
+
+  const weightedValue = deal.value && deal.stage?.probability
+    ? (deal.value * deal.stage.probability) / 100
+    : undefined;
 
   return (
     <div>
@@ -137,11 +166,11 @@ export default function DealDetailPage() {
           Back
         </button>
 
-        <div className="max-w-4xl">
+        <div className="max-w-5xl">
           {/* Overview Card */}
           <div className="bg-white rounded-lg border border-slate-200 p-8 mb-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              {/* Left Column */}
+              {/* Left Column - Deal Info */}
               <div>
                 <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wide mb-4">
                   Deal Information
@@ -153,48 +182,31 @@ export default function DealDetailPage() {
                       <div>
                         <p className="text-sm text-slate-600">Value</p>
                         <p className="text-base font-medium text-slate-900">
-                          {deal.currency} £
-                          {deal.value.toLocaleString("en-GB", {
-                            minimumFractionDigits: 0,
-                            maximumFractionDigits: 2,
-                          })}
+                          £{deal.value.toLocaleString("en-GB", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
                         </p>
+                        {weightedValue !== undefined && (
+                          <p className="text-sm text-green-600">
+                            £{weightedValue.toLocaleString("en-GB", { maximumFractionDigits: 0 })} weighted ({deal.stage.probability}%)
+                          </p>
+                        )}
                       </div>
                     </div>
                   )}
 
-                  {deal.probability !== undefined && (
-                    <div className="flex items-start gap-3">
-                      <Target className="w-5 h-5 text-slate-400 mt-0.5 flex-shrink-0" />
-                      <div>
-                        <p className="text-sm text-slate-600">Probability</p>
-                        <p className="text-base font-medium text-slate-900">
-                          {deal.probability}%
-                        </p>
-                      </div>
+                  <div className="flex items-start gap-3">
+                    <Target className="w-5 h-5 text-slate-400 mt-0.5 flex-shrink-0" />
+                    <div>
+                      <p className="text-sm text-slate-600">Probability</p>
+                      <p className="text-base font-medium text-slate-900">
+                        {deal.stage.probability}%
+                        <span className="text-sm text-slate-400 ml-1">(from stage)</span>
+                      </p>
                     </div>
-                  )}
-
-                  {deal.company && deal.company.id && (
-                    <div className="flex items-start gap-3">
-                      <Building2 className="w-5 h-5 text-slate-400 mt-0.5 flex-shrink-0" />
-                      <div>
-                        <p className="text-sm text-slate-600">Company</p>
-                        <button
-                          onClick={() =>
-                            router.push(`/companies/${deal.company!.id}`)
-                          }
-                          className="text-base font-medium text-indigo-600 hover:text-indigo-700"
-                        >
-                          {deal.company.name}
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                  </div>
                 </div>
               </div>
 
-              {/* Right Column */}
+              {/* Right Column - Stage & Timeline */}
               <div>
                 <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wide mb-4">
                   Stage & Timeline
@@ -210,7 +222,7 @@ export default function DealDetailPage() {
                     >
                       {stages.map((stage) => (
                         <option key={stage.id} value={stage.id}>
-                          {stage.name}
+                          {stage.name} ({stage.probability}%)
                         </option>
                       ))}
                     </select>
@@ -220,10 +232,7 @@ export default function DealDetailPage() {
                     <div>
                       <p className="text-sm text-slate-600">Expected Close</p>
                       <p className="text-base font-medium text-slate-900">
-                        {format(
-                          new Date(deal.expectedCloseDate),
-                          "dd MMMM yyyy"
-                        )}
+                        {format(new Date(deal.expectedCloseDate), "dd MMMM yyyy")}
                       </p>
                     </div>
                   )}
@@ -254,6 +263,180 @@ export default function DealDetailPage() {
               </div>
             )}
           </div>
+
+          {/* Company Card */}
+          {deal.company && (
+            <div className="bg-white rounded-lg border border-slate-200 p-8 mb-6">
+              <div className="flex items-center justify-between mb-6">
+                <h3 className="text-lg font-semibold text-slate-900 flex items-center gap-2">
+                  <Building2 className="w-5 h-5 text-slate-400" />
+                  Company
+                </h3>
+                <button
+                  onClick={() => router.push(`/companies/${deal.company!.id}`)}
+                  className="flex items-center gap-1.5 text-sm text-indigo-600 hover:text-indigo-700 font-medium"
+                >
+                  View Full Profile
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {/* Company Details */}
+                <div>
+                  <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Details</h4>
+                  <div className="space-y-2.5">
+                    <div>
+                      <p className="text-base font-semibold text-slate-900">{deal.company.name}</p>
+                      {deal.company.tradingName && deal.company.tradingName !== deal.company.name && (
+                        <p className="text-sm text-slate-500">t/a {deal.company.tradingName}</p>
+                      )}
+                    </div>
+
+                    {deal.company.leadPriority && (
+                      <span className={`inline-block text-xs px-2 py-1 rounded font-medium ${priorityColour(deal.company.leadPriority)}`}>
+                        {deal.company.leadPriority} Priority
+                      </span>
+                    )}
+
+                    {deal.company.industry && (
+                      <p className="text-sm text-slate-600">{deal.company.industry}</p>
+                    )}
+
+                    {deal.company.size && (
+                      <p className="text-sm text-slate-600">{deal.company.size.replace(/_/g, " ")}</p>
+                    )}
+
+                    {deal.company.status && (
+                      <Badge variant={deal.company.status === "ACTIVE_CUSTOMER" ? "success" : deal.company.status === "PROSPECT" ? "info" : "neutral"}>
+                        {deal.company.status.replace(/_/g, " ")}
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+
+                {/* Contact Info */}
+                <div>
+                  <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Contact</h4>
+                  <div className="space-y-2.5">
+                    {deal.company.mainPhone && (
+                      <div className="flex items-center gap-2">
+                        <Phone className="w-4 h-4 text-slate-400" />
+                        <a href={`tel:${deal.company.mainPhone}`} className="text-sm text-indigo-600 hover:text-indigo-700">
+                          {deal.company.mainPhone}
+                        </a>
+                      </div>
+                    )}
+
+                    {deal.company.mainEmail && (
+                      <div className="flex items-center gap-2">
+                        <Mail className="w-4 h-4 text-slate-400" />
+                        <a href={`mailto:${deal.company.mainEmail}`} className="text-sm text-indigo-600 hover:text-indigo-700 truncate">
+                          {deal.company.mainEmail}
+                        </a>
+                      </div>
+                    )}
+
+                    {deal.company.website && (
+                      <div className="flex items-center gap-2">
+                        <Globe className="w-4 h-4 text-slate-400" />
+                        <a href={deal.company.website.startsWith("http") ? deal.company.website : `https://${deal.company.website}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-sm text-indigo-600 hover:text-indigo-700 truncate"
+                        >
+                          {deal.company.website}
+                        </a>
+                      </div>
+                    )}
+
+                    {deal.company.source && (
+                      <p className="text-xs text-slate-500">Source: {deal.company.source}</p>
+                    )}
+
+                    {deal.company.ecommercePlatforms && deal.company.ecommercePlatforms.length > 0 && (
+                      <div className="pt-1">
+                        <p className="text-xs text-slate-500 mb-1.5">Ecommerce</p>
+                        <div className="flex flex-wrap gap-1">
+                          {deal.company.ecommercePlatforms.map((p) => (
+                            <span key={p} className="text-xs px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-100">
+                              {p}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Shipping Profile */}
+                <div>
+                  <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Shipping Profile</h4>
+                  <div className="space-y-2.5">
+                    {deal.company.parcelsPerWeek && deal.company.parcelsPerWeek > 0 ? (
+                      <div className="flex items-center gap-2">
+                        <Package className="w-4 h-4 text-blue-500" />
+                        <span className="text-sm font-medium text-slate-900">
+                          {deal.company.parcelsPerWeek.toLocaleString("en-GB")} parcels/wk
+                        </span>
+                      </div>
+                    ) : (
+                      <p className="text-sm text-slate-400 italic">No volume data</p>
+                    )}
+
+                    {deal.company.marginPerShipment && parseFloat(String(deal.company.marginPerShipment)) > 0 && (
+                      <div className="flex items-center gap-2">
+                        <TrendingUp className="w-4 h-4 text-green-500" />
+                        <span className="text-sm text-slate-900">
+                          £{parseFloat(String(deal.company.marginPerShipment)).toFixed(2)} margin/parcel
+                        </span>
+                      </div>
+                    )}
+
+                    {deal.company.totalWeeklyMargin && parseFloat(String(deal.company.totalWeeklyMargin)) > 0 && (
+                      <div className="p-2.5 bg-green-50 border border-green-100 rounded-lg">
+                        <p className="text-xs text-green-600 mb-0.5">Weekly Margin</p>
+                        <p className="text-lg font-bold text-green-700">
+                          £{parseFloat(String(deal.company.totalWeeklyMargin)).toLocaleString("en-GB", { maximumFractionDigits: 0 })}
+                        </p>
+                      </div>
+                    )}
+
+                    {deal.company.currentCouriers && deal.company.currentCouriers.length > 0 && (
+                      <div>
+                        <p className="text-xs text-slate-500 mb-1.5">Current Couriers</p>
+                        <div className="flex flex-wrap gap-1">
+                          {deal.company.currentCouriers.map((c) => (
+                            <span key={c} className="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                              {c}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {deal.company.competitorPricing && (
+                      <div className="p-2.5 bg-amber-50 border border-amber-100 rounded-lg">
+                        <p className="text-xs text-amber-600 mb-0.5">Competitor Pricing</p>
+                        <p className="text-sm text-amber-800">{deal.company.competitorPricing}</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* No Company Warning */}
+          {!deal.company && (
+            <div className="bg-amber-50 border border-amber-200 rounded-lg p-6 mb-6 flex items-center gap-4">
+              <Building2 className="w-6 h-6 text-amber-500 flex-shrink-0" />
+              <div>
+                <p className="text-sm font-medium text-amber-800">No company assigned to this deal</p>
+                <p className="text-sm text-amber-600">Edit this deal to link it to a company for better tracking.</p>
+              </div>
+            </div>
+          )}
 
           {/* Activities Section */}
           <div className="bg-white rounded-lg border border-slate-200 p-8">

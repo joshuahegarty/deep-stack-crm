@@ -3,7 +3,19 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import PageHeader from "@/components/page-header";
-import { Plus, GripVertical, Building2, ChevronLeft, ChevronRight } from "lucide-react";
+import { Plus, GripVertical, Building2, ChevronLeft, ChevronRight, Package, TrendingUp } from "lucide-react";
+
+interface Company {
+  id: string;
+  name: string;
+  status?: string;
+  industry?: string;
+  leadPriority?: string;
+  ecommercePlatforms?: string[];
+  parcelsPerWeek?: number;
+  totalWeeklyMargin?: string | number;
+  size?: string;
+}
 
 interface Deal {
   id: string;
@@ -11,8 +23,8 @@ interface Deal {
   value?: number;
   probability?: number;
   stageId: string;
-  stage: { id: string; name: string; isWon: boolean; isLost: boolean };
-  company?: { id: string; name: string } | null;
+  stage: { id: string; name: string; isWon: boolean; isLost: boolean; probability: number };
+  company?: Company | null;
   owner: { name: string };
 }
 
@@ -20,6 +32,7 @@ interface Stage {
   id: string;
   name: string;
   order: number;
+  probability: number;
   isWon: boolean;
   isLost: boolean;
   colour: string;
@@ -60,9 +73,7 @@ export default function DealsPage() {
             transformedDeals[stageId] = typed.deals.map((deal) => ({
               id: deal.id as string,
               title: deal.title as string,
-              value: deal.value
-                ? parseFloat(String(deal.value))
-                : undefined,
+              value: deal.value ? parseFloat(String(deal.value)) : undefined,
               probability: deal.probability as number | undefined,
               stageId: deal.stageId as string,
               stage: deal.stage as Deal["stage"],
@@ -89,7 +100,6 @@ export default function DealsPage() {
   const handleDragStart = (e: React.DragEvent, deal: Deal) => {
     setDraggedDeal(deal);
     e.dataTransfer.effectAllowed = "move";
-    // Make the ghost slightly transparent
     if (e.currentTarget instanceof HTMLElement) {
       e.currentTarget.style.opacity = "0.5";
     }
@@ -112,7 +122,6 @@ export default function DealsPage() {
   };
 
   const handleDragLeave = (e: React.DragEvent) => {
-    // Only clear if we actually left the column (not just entered a child)
     const relatedTarget = e.relatedTarget as HTMLElement | null;
     const currentTarget = e.currentTarget as HTMLElement;
     if (!relatedTarget || !currentTarget.contains(relatedTarget)) {
@@ -136,13 +145,13 @@ export default function DealsPage() {
     // Optimistic update
     setDeals((prev) => {
       const updated = { ...prev };
-      updated[oldStageId] = updated[oldStageId].filter(
-        (d) => d.id !== dealToMove.id
-      );
+      updated[oldStageId] = updated[oldStageId].filter((d) => d.id !== dealToMove.id);
       const movedDeal = {
         ...dealToMove,
         stageId,
-        stage: newStage || dealToMove.stage,
+        stage: newStage
+          ? { id: newStage.id, name: newStage.name, isWon: newStage.isWon, isLost: newStage.isLost, probability: newStage.probability }
+          : dealToMove.stage,
       };
       updated[stageId] = [...(updated[stageId] || []), movedDeal];
       return updated;
@@ -158,30 +167,18 @@ export default function DealsPage() {
       });
 
       if (!res.ok) {
-        // Revert on failure
         setDeals((prev) => {
           const reverted = { ...prev };
-          reverted[stageId] = reverted[stageId].filter(
-            (d) => d.id !== dealToMove.id
-          );
-          reverted[oldStageId] = [
-            ...reverted[oldStageId],
-            { ...dealToMove, stageId: oldStageId },
-          ];
+          reverted[stageId] = reverted[stageId].filter((d) => d.id !== dealToMove.id);
+          reverted[oldStageId] = [...reverted[oldStageId], { ...dealToMove, stageId: oldStageId }];
           return reverted;
         });
       }
     } catch {
-      // Revert on error
       setDeals((prev) => {
         const reverted = { ...prev };
-        reverted[stageId] = reverted[stageId].filter(
-          (d) => d.id !== dealToMove.id
-        );
-        reverted[oldStageId] = [
-          ...reverted[oldStageId],
-          { ...dealToMove, stageId: oldStageId },
-        ];
+        reverted[stageId] = reverted[stageId].filter((d) => d.id !== dealToMove.id);
+        reverted[oldStageId] = [...reverted[oldStageId], { ...dealToMove, stageId: oldStageId }];
         return reverted;
       });
     } finally {
@@ -193,9 +190,8 @@ export default function DealsPage() {
 
   const scroll = useCallback((direction: "left" | "right") => {
     if (scrollRef.current) {
-      const scrollAmount = 300;
       scrollRef.current.scrollBy({
-        left: direction === "left" ? -scrollAmount : scrollAmount,
+        left: direction === "left" ? -300 : 300,
         behavior: "smooth",
       });
     }
@@ -204,10 +200,13 @@ export default function DealsPage() {
   // ─── Helpers ────────────────────────────────────────────────────────────────
 
   const getStageTotal = (stageId: string): number => {
-    return (deals[stageId] || []).reduce(
-      (sum, d) => sum + (d.value || 0),
-      0
-    );
+    return (deals[stageId] || []).reduce((sum, d) => sum + (d.value || 0), 0);
+  };
+
+  const getStageWeighted = (stageId: string): number => {
+    const stage = stages.find((s) => s.id === stageId);
+    const prob = stage?.probability ?? 50;
+    return (deals[stageId] || []).reduce((sum, d) => sum + ((d.value || 0) * prob) / 100, 0);
   };
 
   const getStageCount = (stageId: string): number => {
@@ -215,13 +214,22 @@ export default function DealsPage() {
   };
 
   const getTotalPipelineValue = (): number => {
-    return Object.values(deals)
-      .flat()
-      .reduce((sum, d) => sum + (d.value || 0), 0);
+    return Object.values(deals).flat().reduce((sum, d) => sum + (d.value || 0), 0);
+  };
+
+  const getTotalWeightedValue = (): number => {
+    return Object.keys(deals).reduce((sum, stageId) => sum + getStageWeighted(stageId), 0);
   };
 
   const getTotalDealCount = (): number => {
     return Object.values(deals).flat().length;
+  };
+
+  const priorityColour = (priority?: string) => {
+    if (priority === "HIGH") return "bg-red-100 text-red-700 border-red-200";
+    if (priority === "MEDIUM") return "bg-amber-100 text-amber-700 border-amber-200";
+    if (priority === "LOW") return "bg-green-100 text-green-700 border-green-200";
+    return "";
   };
 
   if (loading) {
@@ -230,10 +238,7 @@ export default function DealsPage() {
         <div className="h-12 bg-slate-200 rounded animate-pulse mb-6" />
         <div className="flex gap-4">
           {[...Array(6)].map((_, i) => (
-            <div
-              key={i}
-              className="flex-shrink-0 w-56 h-96 bg-slate-100 rounded-lg animate-pulse"
-            />
+            <div key={i} className="flex-shrink-0 w-64 h-96 bg-slate-100 rounded-lg animate-pulse" />
           ))}
         </div>
       </div>
@@ -268,15 +273,16 @@ export default function DealsPage() {
         <div>
           <span className="text-sm text-slate-500">Pipeline Value</span>
           <span className="ml-2 text-sm font-semibold text-slate-900">
-            £
-            {getTotalPipelineValue().toLocaleString("en-GB", {
-              minimumFractionDigits: 0,
-              maximumFractionDigits: 0,
-            })}
+            £{getTotalPipelineValue().toLocaleString("en-GB", { maximumFractionDigits: 0 })}
+          </span>
+        </div>
+        <div>
+          <span className="text-sm text-slate-500">Weighted Value</span>
+          <span className="ml-2 text-sm font-semibold text-green-700">
+            £{getTotalWeightedValue().toLocaleString("en-GB", { maximumFractionDigits: 0 })}
           </span>
         </div>
         <div className="flex-1" />
-        {/* Scroll Buttons */}
         <div className="flex gap-1">
           <button
             onClick={() => scroll("left")}
@@ -302,17 +308,14 @@ export default function DealsPage() {
           {sortedStages.map((stage) => {
             const count = getStageCount(stage.id);
             const total = getStageTotal(stage.id);
-            const isOver =
-              dragOverStage === stage.id &&
-              draggedDeal?.stageId !== stage.id;
+            const weighted = getStageWeighted(stage.id);
+            const isOver = dragOverStage === stage.id && draggedDeal?.stageId !== stage.id;
 
             return (
               <div
                 key={stage.id}
-                className={`flex-shrink-0 w-56 flex flex-col rounded-lg transition-all duration-200 ${
-                  isOver
-                    ? "bg-indigo-50 ring-2 ring-indigo-300"
-                    : "bg-slate-100"
+                className={`flex-shrink-0 w-64 flex flex-col rounded-lg transition-all duration-200 ${
+                  isOver ? "bg-indigo-50 ring-2 ring-indigo-300" : "bg-slate-100"
                 }`}
                 onDragOver={(e) => handleDragOver(e, stage.id)}
                 onDragLeave={handleDragLeave}
@@ -331,16 +334,26 @@ export default function DealsPage() {
                     >
                       {stage.name}
                     </h3>
+                    <span className="ml-auto text-xs font-medium text-slate-400">
+                      {stage.probability}%
+                    </span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-slate-500">
                       {count} {count === 1 ? "deal" : "deals"}
                     </span>
-                    {total > 0 && (
-                      <span className="text-xs font-medium text-slate-700">
-                        £{total.toLocaleString("en-GB", { maximumFractionDigits: 0 })}
-                      </span>
-                    )}
+                    <div className="text-right">
+                      {total > 0 && (
+                        <span className="text-xs font-medium text-slate-700 block">
+                          £{total.toLocaleString("en-GB", { maximumFractionDigits: 0 })}
+                        </span>
+                      )}
+                      {weighted > 0 && (
+                        <span className="text-xs text-green-600 block">
+                          £{weighted.toLocaleString("en-GB", { maximumFractionDigits: 0 })} wtd
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -363,41 +376,79 @@ export default function DealsPage() {
                           <h4 className="text-sm font-semibold text-slate-900 leading-tight mb-1 line-clamp-2">
                             {deal.title}
                           </h4>
+
+                          {/* Company Info Block */}
                           {deal.company && (
-                            <div className="flex items-center gap-1 mb-1.5">
-                              <Building2 className="w-3 h-3 text-slate-400 flex-shrink-0" />
-                              <span className="text-xs text-slate-500 truncate">
-                                {deal.company.name}
-                              </span>
+                            <div className="mb-2">
+                              <div className="flex items-center gap-1 mb-1">
+                                <Building2 className="w-3 h-3 text-slate-400 flex-shrink-0" />
+                                <span className="text-xs font-medium text-slate-700 truncate">
+                                  {deal.company.name}
+                                </span>
+                                {deal.company.leadPriority && (
+                                  <span className={`text-[10px] px-1 py-0.5 rounded font-medium ml-auto flex-shrink-0 ${priorityColour(deal.company.leadPriority)}`}>
+                                    {deal.company.leadPriority}
+                                  </span>
+                                )}
+                              </div>
+
+                              {/* Key company stats */}
+                              <div className="flex flex-wrap gap-1">
+                                {deal.company.ecommercePlatforms && deal.company.ecommercePlatforms.length > 0 && (
+                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-50 text-purple-600 border border-purple-100">
+                                    {deal.company.ecommercePlatforms.slice(0, 2).join(", ")}
+                                    {deal.company.ecommercePlatforms.length > 2 && ` +${deal.company.ecommercePlatforms.length - 2}`}
+                                  </span>
+                                )}
+                                {deal.company.parcelsPerWeek && deal.company.parcelsPerWeek > 0 && (
+                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-600 border border-blue-100 flex items-center gap-0.5">
+                                    <Package className="w-2.5 h-2.5" />
+                                    {deal.company.parcelsPerWeek.toLocaleString("en-GB")}/wk
+                                  </span>
+                                )}
+                                {deal.company.totalWeeklyMargin && parseFloat(String(deal.company.totalWeeklyMargin)) > 0 && (
+                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-green-50 text-green-600 border border-green-100 flex items-center gap-0.5">
+                                    <TrendingUp className="w-2.5 h-2.5" />
+                                    £{parseFloat(String(deal.company.totalWeeklyMargin)).toLocaleString("en-GB", { maximumFractionDigits: 0 })}/wk
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           )}
+
+                          {/* No company assigned */}
+                          {!deal.company && (
+                            <div className="flex items-center gap-1 mb-2">
+                              <Building2 className="w-3 h-3 text-slate-300 flex-shrink-0" />
+                              <span className="text-xs text-slate-400 italic">No company</span>
+                            </div>
+                          )}
+
+                          {/* Value & Weighted */}
                           <div className="flex items-center justify-between gap-2">
                             {deal.value ? (
-                              <span className="text-sm font-bold text-slate-900">
-                                £
-                                {deal.value.toLocaleString("en-GB", {
-                                  maximumFractionDigits: 0,
-                                })}
-                              </span>
-                            ) : (
-                              <span className="text-xs text-slate-400">
-                                No value
-                              </span>
-                            )}
-                            {deal.probability !== undefined &&
-                              deal.probability !== null && (
-                                <span
-                                  className={`text-xs px-1.5 py-0.5 rounded font-medium ${
-                                    deal.probability >= 70
-                                      ? "bg-green-100 text-green-700"
-                                      : deal.probability >= 40
-                                        ? "bg-amber-100 text-amber-700"
-                                        : "bg-red-100 text-red-700"
-                                  }`}
-                                >
-                                  {deal.probability}%
+                              <div>
+                                <span className="text-sm font-bold text-slate-900">
+                                  £{deal.value.toLocaleString("en-GB", { maximumFractionDigits: 0 })}
                                 </span>
-                              )}
+                                <span className="text-[10px] text-green-600 ml-1">
+                                  (£{((deal.value * stage.probability) / 100).toLocaleString("en-GB", { maximumFractionDigits: 0 })} wtd)
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-slate-400">No value</span>
+                            )}
+                            <span
+                              className={`text-xs px-1.5 py-0.5 rounded font-medium ${
+                                stage.probability >= 70
+                                  ? "bg-green-100 text-green-700"
+                                  : stage.probability >= 40
+                                    ? "bg-amber-100 text-amber-700"
+                                    : "bg-red-100 text-red-700"
+                              }`}
+                            >
+                              {stage.probability}%
+                            </span>
                           </div>
                         </div>
                       </div>

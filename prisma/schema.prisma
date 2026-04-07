@@ -198,6 +198,7 @@ model PipelineStage {
   name        String
   order       Int
   colour      String   @default("#6366f1")
+  probability Int      @default(50)
   isDefault   Boolean  @default(false)
   isWon       Boolean  @default(false)
   isLost      Boolean  @default(false)

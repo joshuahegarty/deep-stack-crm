@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { name, order, colour, isWon, isLost } = body;
+    const { name, order, colour, probability, isWon, isLost } = body;
 
     if (!name || order === undefined) {
       return NextResponse.json(
@@ -36,6 +36,7 @@ export async function POST(request: NextRequest) {
         name,
         order,
         colour,
+        probability,
         isWon,
         isLost,
       },

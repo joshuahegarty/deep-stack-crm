@@ -1,13 +1,27 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import PageHeader from "@/components/page-header";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, Search, X, Building2 } from "lucide-react";
 
 interface PipelineStage {
   id: string;
   name: string;
+  probability: number;
+}
+
+interface CompanyResult {
+  id: string;
+  name: string;
+  tradingName?: string;
+  industry?: string;
+  city?: string;
+  status?: string;
+  leadPriority?: string;
+  ecommercePlatforms?: string[];
+  parcelsPerWeek?: number;
+  totalWeeklyMargin?: number;
 }
 
 export default function NewDealPage() {
@@ -15,6 +29,16 @@ export default function NewDealPage() {
   const [stages, setStages] = useState<PipelineStage[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Company search state
+  const [companyQuery, setCompanyQuery] = useState("");
+  const [companyResults, setCompanyResults] = useState<CompanyResult[]>([]);
+  const [selectedCompany, setSelectedCompany] = useState<CompanyResult | null>(null);
+  const [showCompanyDropdown, setShowCompanyDropdown] = useState(false);
+  const [searchingCompanies, setSearchingCompanies] = useState(false);
+  const companySearchRef = useRef<HTMLDivElement>(null);
+  const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const [formData, setFormData] = useState({
     title: "",
     value: "",
@@ -22,7 +46,6 @@ export default function NewDealPage() {
     probability: "50",
     expectedCloseDate: "",
     stageId: "",
-    companyId: "",
     ownerId: "550e8400-e29b-41d4-a716-446655440000",
     description: "",
   });
@@ -35,7 +58,11 @@ export default function NewDealPage() {
         const data = await res.json();
         setStages(data);
         if (data.length > 0) {
-          setFormData((prev) => ({ ...prev, stageId: data[0].id }));
+          setFormData((prev) => ({
+            ...prev,
+            stageId: data[0].id,
+            probability: String(data[0].probability ?? 50),
+          }));
         }
       } catch (err) {
         console.error(err);
@@ -45,13 +72,72 @@ export default function NewDealPage() {
     fetchStages();
   }, []);
 
+  // Close company dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (companySearchRef.current && !companySearchRef.current.contains(e.target as Node)) {
+        setShowCompanyDropdown(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  // Company search with debounce
+  const handleCompanySearch = (query: string) => {
+    setCompanyQuery(query);
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+
+    if (query.trim().length < 2) {
+      setCompanyResults([]);
+      setShowCompanyDropdown(false);
+      return;
+    }
+
+    setSearchingCompanies(true);
+    searchTimeoutRef.current = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/companies/search?q=${encodeURIComponent(query)}`);
+        if (res.ok) {
+          const data = await res.json();
+          setCompanyResults(data);
+          setShowCompanyDropdown(true);
+        }
+      } catch {
+        console.error("Company search failed");
+      } finally {
+        setSearchingCompanies(false);
+      }
+    }, 300);
+  };
+
+  const selectCompany = (company: CompanyResult) => {
+    setSelectedCompany(company);
+    setCompanyQuery("");
+    setCompanyResults([]);
+    setShowCompanyDropdown(false);
+  };
+
+  const clearCompany = () => {
+    setSelectedCompany(null);
+    setCompanyQuery("");
+  };
+
   const handleChange = (
-    e: React.ChangeEvent<
-      HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
-    >
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
   ) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleStageChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const stageId = e.target.value;
+    const stage = stages.find((s) => s.id === stageId);
+    setFormData((prev) => ({
+      ...prev,
+      stageId,
+      probability: String(stage?.probability ?? prev.probability),
+    }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -63,12 +149,11 @@ export default function NewDealPage() {
       const submitData = {
         ...formData,
         value: formData.value ? parseFloat(formData.value) : undefined,
-        probability: formData.probability
-          ? parseInt(formData.probability)
-          : undefined,
+        probability: formData.probability ? parseInt(formData.probability) : undefined,
         expectedCloseDate: formData.expectedCloseDate
           ? new Date(formData.expectedCloseDate).toISOString()
           : undefined,
+        companyId: selectedCompany?.id || undefined,
       };
 
       const res = await fetch("/api/deals", {
@@ -89,6 +174,13 @@ export default function NewDealPage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const priorityColour = (priority?: string) => {
+    if (priority === "HIGH") return "bg-red-100 text-red-700";
+    if (priority === "MEDIUM") return "bg-amber-100 text-amber-700";
+    if (priority === "LOW") return "bg-green-100 text-green-700";
+    return "bg-slate-100 text-slate-600";
   };
 
   return (
@@ -129,6 +221,110 @@ export default function NewDealPage() {
               />
             </div>
 
+            {/* Company Selector */}
+            <div className="mb-6" ref={companySearchRef}>
+              <label className="block text-sm font-medium text-slate-700 mb-2">
+                Company
+              </label>
+
+              {selectedCompany ? (
+                <div className="flex items-center gap-3 p-3 bg-slate-50 border border-slate-200 rounded-lg">
+                  <Building2 className="w-5 h-5 text-slate-400 flex-shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-slate-900">{selectedCompany.name}</p>
+                    <div className="flex items-center gap-2 mt-0.5">
+                      {selectedCompany.industry && (
+                        <span className="text-xs text-slate-500">{selectedCompany.industry}</span>
+                      )}
+                      {selectedCompany.city && (
+                        <span className="text-xs text-slate-500">{selectedCompany.city}</span>
+                      )}
+                      {selectedCompany.leadPriority && (
+                        <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${priorityColour(selectedCompany.leadPriority)}`}>
+                          {selectedCompany.leadPriority}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={clearCompany}
+                    className="p-1 text-slate-400 hover:text-red-500 transition-colors"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <div className="relative">
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <input
+                      type="text"
+                      value={companyQuery}
+                      onChange={(e) => handleCompanySearch(e.target.value)}
+                      onFocus={() => companyResults.length > 0 && setShowCompanyDropdown(true)}
+                      placeholder="Search for a company..."
+                      className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                    />
+                    {searchingCompanies && (
+                      <div className="absolute right-3 top-1/2 -translate-y-1/2">
+                        <div className="w-4 h-4 border-2 border-slate-300 border-t-indigo-600 rounded-full animate-spin" />
+                      </div>
+                    )}
+                  </div>
+
+                  {showCompanyDropdown && companyResults.length > 0 && (
+                    <div className="absolute z-10 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                      {companyResults.map((company) => (
+                        <button
+                          key={company.id}
+                          type="button"
+                          onClick={() => selectCompany(company)}
+                          className="w-full text-left px-4 py-3 hover:bg-slate-50 transition-colors border-b border-slate-100 last:border-b-0"
+                        >
+                          <div className="flex items-center justify-between">
+                            <p className="text-sm font-medium text-slate-900">{company.name}</p>
+                            {company.leadPriority && (
+                              <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${priorityColour(company.leadPriority)}`}>
+                                {company.leadPriority}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 mt-0.5">
+                            {company.industry && (
+                              <span className="text-xs text-slate-500">{company.industry}</span>
+                            )}
+                            {company.city && (
+                              <span className="text-xs text-slate-400">{company.city}</span>
+                            )}
+                            {company.ecommercePlatforms && company.ecommercePlatforms.length > 0 && (
+                              <span className="text-xs text-purple-600">
+                                {company.ecommercePlatforms.join(", ")}
+                              </span>
+                            )}
+                          </div>
+                          {company.parcelsPerWeek && (
+                            <p className="text-xs text-slate-400 mt-0.5">
+                              {company.parcelsPerWeek.toLocaleString("en-GB")} parcels/wk
+                              {company.totalWeeklyMargin
+                                ? ` · £${parseFloat(String(company.totalWeeklyMargin)).toLocaleString("en-GB", { maximumFractionDigits: 0 })} margin/wk`
+                                : ""}
+                            </p>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {showCompanyDropdown && companyResults.length === 0 && companyQuery.trim().length >= 2 && !searchingCompanies && (
+                    <div className="absolute z-10 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg p-4">
+                      <p className="text-sm text-slate-500 text-center">No companies found</p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
             <div className="grid grid-cols-2 gap-6 mb-6">
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-2">
@@ -158,8 +354,11 @@ export default function NewDealPage() {
                   onChange={handleChange}
                   min="0"
                   max="100"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 bg-slate-50"
+                  readOnly
+                  title="Set automatically from pipeline stage"
                 />
+                <p className="text-xs text-slate-400 mt-1">Auto-set from pipeline stage</p>
               </div>
             </div>
 
@@ -170,14 +369,14 @@ export default function NewDealPage() {
               <select
                 name="stageId"
                 value={formData.stageId}
-                onChange={handleChange}
+                onChange={handleStageChange}
                 required
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600"
               >
                 <option value="">Select a stage</option>
                 {stages.map((stage) => (
                   <option key={stage.id} value={stage.id}>
-                    {stage.name}
+                    {stage.name} ({stage.probability ?? 50}%)
                   </option>
                 ))}
               </select>
