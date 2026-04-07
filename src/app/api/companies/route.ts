@@ -59,47 +59,58 @@ export async function POST(request: NextRequest) {
     // Extract tags before creating — handled separately
     const tagNames: string[] = Array.isArray(body.tags) ? body.tags : [];
 
-    // Build explicit create data — only include fields that were sent
+    // Helper: return the string value or undefined (Prisma skips undefined fields)
+    const str = (v: unknown): string | undefined =>
+      typeof v === "string" && v.trim() !== "" ? v.trim() : undefined;
+
+    // Helper: parse int or undefined
+    const int = (v: unknown): number | undefined => {
+      if (v === undefined || v === null || v === "") return undefined;
+      const n = typeof v === "number" ? v : parseInt(String(v));
+      return isNaN(n) ? undefined : n;
+    };
+
+    // Helper: parse float or undefined
+    const float = (v: unknown): number | undefined => {
+      if (v === undefined || v === null || v === "") return undefined;
+      const n = typeof v === "number" ? v : parseFloat(String(v));
+      return isNaN(n) ? undefined : n;
+    };
+
+    // Destructure every field individually — matches how the contact route works.
+    // Prisma 7 silently skips undefined fields, so missing optional fields are fine.
     const company = await prisma.company.create({
       data: {
         name: body.name,
         ownerId: body.ownerId,
-        ...(body.tradingName ? { tradingName: body.tradingName } : {}),
-        ...(body.registrationNumber ? { registrationNumber: body.registrationNumber } : {}),
-        ...(body.vatNumber ? { vatNumber: body.vatNumber } : {}),
-        ...(body.website ? { website: body.website } : {}),
-        ...(body.linkedIn ? { linkedIn: body.linkedIn } : {}),
-        ...(body.industry ? { industry: body.industry } : {}),
-        ...(body.annualRevenue ? { annualRevenue: body.annualRevenue } : {}),
-        ...(body.size ? { size: body.size } : {}),
-        ...(body.mainPhone ? { mainPhone: body.mainPhone } : {}),
-        ...(body.mainEmail ? { mainEmail: body.mainEmail } : {}),
-        ...(body.addressLine1 ? { addressLine1: body.addressLine1 } : {}),
-        ...(body.addressLine2 ? { addressLine2: body.addressLine2 } : {}),
-        ...(body.city ? { city: body.city } : {}),
-        ...(body.county ? { county: body.county } : {}),
-        ...(body.postcode ? { postcode: body.postcode } : {}),
-        ...(body.country ? { country: body.country } : {}),
-        ...(body.status ? { status: body.status } : {}),
-        ...(body.leadPriority ? { leadPriority: body.leadPriority } : {}),
-        ...(body.source ? { source: body.source } : {}),
-        ...(body.description ? { description: body.description } : {}),
-        ...(body.competitorPricing ? { competitorPricing: body.competitorPricing } : {}),
-        ...(Array.isArray(body.ecommercePlatforms) && body.ecommercePlatforms.length > 0
-          ? { ecommercePlatforms: body.ecommercePlatforms }
-          : {}),
-        ...(Array.isArray(body.currentCouriers) && body.currentCouriers.length > 0
-          ? { currentCouriers: body.currentCouriers }
-          : {}),
-        ...(body.parcelsPerWeek
-          ? { parcelsPerWeek: typeof body.parcelsPerWeek === "number" ? body.parcelsPerWeek : parseInt(body.parcelsPerWeek) }
-          : {}),
-        ...(body.marginPerShipment
-          ? { marginPerShipment: typeof body.marginPerShipment === "number" ? body.marginPerShipment : parseFloat(body.marginPerShipment) }
-          : {}),
-        ...(body.totalWeeklyMargin
-          ? { totalWeeklyMargin: typeof body.totalWeeklyMargin === "number" ? body.totalWeeklyMargin : parseFloat(body.totalWeeklyMargin) }
-          : {}),
+        tradingName: str(body.tradingName),
+        registrationNumber: str(body.registrationNumber),
+        vatNumber: str(body.vatNumber),
+        website: str(body.website),
+        linkedIn: str(body.linkedIn),
+        industry: str(body.industry),
+        mainPhone: str(body.mainPhone),
+        mainEmail: str(body.mainEmail),
+        addressLine1: str(body.addressLine1),
+        addressLine2: str(body.addressLine2),
+        city: str(body.city),
+        county: str(body.county),
+        postcode: str(body.postcode),
+        country: str(body.country),
+        source: str(body.source),
+        description: str(body.description),
+        competitorPricing: str(body.competitorPricing),
+        status: str(body.status) as undefined,
+        leadPriority: str(body.leadPriority) as undefined,
+        size: str(body.size) as undefined,
+        annualRevenue: str(body.annualRevenue) as undefined,
+        ecommercePlatforms: Array.isArray(body.ecommercePlatforms) && body.ecommercePlatforms.length > 0
+          ? body.ecommercePlatforms : undefined,
+        currentCouriers: Array.isArray(body.currentCouriers) && body.currentCouriers.length > 0
+          ? body.currentCouriers : undefined,
+        parcelsPerWeek: int(body.parcelsPerWeek),
+        marginPerShipment: float(body.marginPerShipment),
+        totalWeeklyMargin: float(body.totalWeeklyMargin),
       },
     });
 
@@ -130,11 +141,20 @@ export async function POST(request: NextRequest) {
     });
 
     return NextResponse.json(result, { status: 201 });
-  } catch (error) {
+  } catch (error: unknown) {
     console.error("Error creating company:", error);
-    const message = error instanceof Error ? error.message : "Failed to create company";
+    let message = "Failed to create company";
+    if (error instanceof Error) {
+      message = error.message;
+    }
+    const prismaError = error as Record<string, unknown>;
     return NextResponse.json(
-      { error: message },
+      {
+        error: message,
+        code: prismaError?.code,
+        meta: prismaError?.meta,
+        name: prismaError?.name,
+      },
       { status: 500 }
     );
   }
