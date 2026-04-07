@@ -91,61 +91,60 @@ export async function POST(request: NextRequest) {
     const orNull = (val: unknown): string | null =>
       typeof val === "string" && val.trim() !== "" ? val.trim() : null;
 
-    // Build data object, only including optional fields when they have values
-    // This avoids sending empty strings or undefined to Prisma for enum fields
-    const data: Record<string, unknown> = {
-      name: name.trim(),
-      ownerId,
-      mainPhone: orNull(mainPhone),
-      mainEmail: orNull(mainEmail),
-      tradingName: orNull(tradingName),
-      registrationNumber: orNull(registrationNumber),
-      vatNumber: orNull(vatNumber),
-      website: orNull(website),
-      linkedIn: orNull(linkedIn),
-      industry: orNull(industry),
-      addressLine1: orNull(addressLine1),
-      addressLine2: orNull(addressLine2),
-      city: orNull(city),
-      county: orNull(county),
-      postcode: orNull(postcode),
-      country: (typeof country === "string" && country.trim()) ? country.trim() : "United Kingdom",
-      source: orNull(source),
-      description: orNull(description),
-      ecommercePlatforms: ecommercePlatforms || [],
-      currentCouriers: currentCouriers || [],
-      parcelsPerWeek: parcelsPerWeek ? parseInt(String(parcelsPerWeek)) : null,
-      marginPerShipment: marginPerShipment ? parseFloat(String(marginPerShipment)) : null,
-      totalWeeklyMargin: totalWeeklyMargin ? parseFloat(String(totalWeeklyMargin)) : null,
-      competitorPricing: orNull(competitorPricing),
-    };
+    // Valid enum values
+    const validStatus = ["PROSPECT", "QUALIFIED", "ACTIVE_CUSTOMER", "INACTIVE", "CHURNED", "DO_NOT_CONTACT"];
+    const validPriority = ["HIGH", "MEDIUM", "LOW"];
+    const validSize = ["SOLE_TRADER", "MICRO", "SMALL", "MEDIUM", "LARGE", "ENTERPRISE"];
+    const validRevenue = ["UNDER_100K", "FROM_100K_TO_500K", "FROM_500K_TO_1M", "FROM_1M_TO_5M", "FROM_5M_TO_10M", "FROM_10M_TO_50M", "OVER_50M"];
 
-    // Only set enum fields if they have a valid value — omitting them lets Prisma use defaults
-    if (status && typeof status === "string" && status.trim()) {
-      data.status = status.trim();
-    }
-    if (leadPriority && typeof leadPriority === "string" && leadPriority.trim()) {
-      data.leadPriority = leadPriority.trim();
-    }
-    if (size && typeof size === "string" && size.trim()) {
-      data.size = size.trim();
-    }
-    if (annualRevenue && typeof annualRevenue === "string" && annualRevenue.trim()) {
-      data.annualRevenue = annualRevenue.trim();
-    }
-
-    // Create company first (without tags)
+    // Create company with explicit typed fields
     const company = await prisma.company.create({
-      data: data as Parameters<typeof prisma.company.create>[0]["data"],
+      data: {
+        name: String(name).trim(),
+        ownerId: String(ownerId),
+        tradingName: orNull(tradingName),
+        registrationNumber: orNull(registrationNumber),
+        vatNumber: orNull(vatNumber),
+        website: orNull(website),
+        linkedIn: orNull(linkedIn),
+        industry: orNull(industry),
+        mainPhone: orNull(mainPhone),
+        mainEmail: orNull(mainEmail),
+        addressLine1: orNull(addressLine1),
+        addressLine2: orNull(addressLine2),
+        city: orNull(city),
+        county: orNull(county),
+        postcode: orNull(postcode),
+        country: orNull(country) || "United Kingdom",
+        source: orNull(source),
+        description: orNull(description),
+        ecommercePlatforms: Array.isArray(ecommercePlatforms) ? ecommercePlatforms : [],
+        currentCouriers: Array.isArray(currentCouriers) ? currentCouriers : [],
+        parcelsPerWeek: parcelsPerWeek ? parseInt(String(parcelsPerWeek)) : null,
+        marginPerShipment: marginPerShipment ? parseFloat(String(marginPerShipment)) : null,
+        totalWeeklyMargin: totalWeeklyMargin ? parseFloat(String(totalWeeklyMargin)) : null,
+        competitorPricing: orNull(competitorPricing),
+        ...(status && validStatus.includes(String(status).trim())
+          ? { status: String(status).trim() as "PROSPECT" | "QUALIFIED" | "ACTIVE_CUSTOMER" | "INACTIVE" | "CHURNED" | "DO_NOT_CONTACT" }
+          : {}),
+        ...(leadPriority && validPriority.includes(String(leadPriority).trim())
+          ? { leadPriority: String(leadPriority).trim() as "HIGH" | "MEDIUM" | "LOW" }
+          : {}),
+        ...(size && validSize.includes(String(size).trim())
+          ? { size: String(size).trim() as "SOLE_TRADER" | "MICRO" | "SMALL" | "MEDIUM" | "LARGE" | "ENTERPRISE" }
+          : {}),
+        ...(annualRevenue && validRevenue.includes(String(annualRevenue).trim())
+          ? { annualRevenue: String(annualRevenue).trim() as "UNDER_100K" | "FROM_100K_TO_500K" | "FROM_500K_TO_1M" | "FROM_1M_TO_5M" | "FROM_5M_TO_10M" | "FROM_10M_TO_50M" | "OVER_50M" }
+          : {}),
+      },
     });
 
-    // Then handle tags separately — find or create each, then link
+    // Handle tags separately — find or create each, then link
     if (tags && Array.isArray(tags) && tags.length > 0) {
       for (const tagName of tags as string[]) {
-        const trimmed = tagName.trim();
+        const trimmed = String(tagName).trim();
         if (!trimmed) continue;
 
-        // Find existing tag by name
         const existing = await prisma.tag.findFirst({
           where: { name: { equals: trimmed, mode: "insensitive" } },
         });
@@ -164,11 +163,7 @@ export async function POST(request: NextRequest) {
     const result = await prisma.company.findFirst({
       where: { id: company.id },
       include: {
-        tags: {
-          include: {
-            tag: true,
-          },
-        },
+        tags: { include: { tag: true } },
       },
     });
 
