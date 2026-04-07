@@ -344,6 +344,18 @@ export default function NewCompanyPage() {
   const [error, setError] = useState<string | null>(null);
   const [showRegistration, setShowRegistration] = useState(false);
   const [showShipping, setShowShipping] = useState(false);
+  // Fetch the current user on mount
+  useEffect(() => {
+    fetch("/api/users")
+      .then((res) => res.json())
+      .then((users) => {
+        if (Array.isArray(users) && users.length > 0) {
+          setFormData((prev) => ({ ...prev, ownerId: users[0].id }));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   const [enriching, setEnriching] = useState(false);
   const [enrichUrl, setEnrichUrl] = useState("");
   const [enrichedFields, setEnrichedFields] = useState<Set<string>>(new Set());
@@ -368,7 +380,7 @@ export default function NewCompanyPage() {
     status: "PROSPECT",
     leadPriority: "",
     source: "",
-    ownerId: "550e8400-e29b-41d4-a716-446655440000",
+    ownerId: "",
     description: "",
     registrationNumber: "",
     vatNumber: "",

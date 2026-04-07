@@ -17,8 +17,19 @@ export default function NewActivityPage() {
     contactId: "",
     companyId: "",
     dealId: "",
-    ownerId: "550e8400-e29b-41d4-a716-446655440000",
+    ownerId: "",
   });
+
+  useEffect(() => {
+    fetch("/api/users")
+      .then((res) => res.json())
+      .then((users) => {
+        if (Array.isArray(users) && users.length > 0) {
+          setFormData((prev) => ({ ...prev, ownerId: users[0].id }));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const handleChange = (
     e: React.ChangeEvent<
