@@ -44,6 +44,7 @@ interface ScrapedData {
   schemaOrg: unknown[];
   ecommercePlatformHints: string[];
   addressSnippets: string[];
+  companyNumbers: string[];  // Potential Companies House numbers found on page
 }
 
 function scrape(html: string, url: string): ScrapedData {
@@ -125,6 +126,38 @@ function scrape(html: string, url: string): ScrapedData {
     addressSnippets.push(bodyText.slice(start, end).trim());
   }
 
+  // Companies House numbers — 8 digit numbers (or 7 with leading zero padded)
+  // Look in footer and full HTML for patterns like "Company No: 12345678" or just standalone 8-digit numbers
+  const companyNumbers: string[] = [];
+  const fullText = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  // Explicit patterns first: "Company No 12345678", "Reg No: 12345678", "Registration Number 12345678"
+  const explicitRegex = /(?:company|registration|registered|reg)\s*(?:number|no\.?|#)?\s*:?\s*(\d{7,8})/gi;
+  let match;
+  while ((match = explicitRegex.exec(fullText)) !== null) {
+    const num = match[1].padStart(8, "0");
+    if (!companyNumbers.includes(num)) companyNumbers.push(num);
+  }
+  // Fallback: any 8-digit number in the footer area
+  if (companyNumbers.length === 0) {
+    const footerText = $("footer").text();
+    const footerNums = footerText.match(/\b\d{7,8}\b/g);
+    if (footerNums) {
+      for (const n of footerNums) {
+        const padded = n.padStart(8, "0");
+        if (!companyNumbers.includes(padded)) companyNumbers.push(padded);
+      }
+    }
+  }
+  // Also check meta tags and schema.org for registration numbers
+  for (const schema of schemaOrg) {
+    const str = JSON.stringify(schema);
+    const schemaMatch = str.match(/"(?:taxID|leiCode|registrationNumber|identifier)":\s*"(\d{7,8})"/);
+    if (schemaMatch) {
+      const num = schemaMatch[1].padStart(8, "0");
+      if (!companyNumbers.includes(num)) companyNumbers.push(num);
+    }
+  }
+
   return {
     title,
     metaDescription,
@@ -136,6 +169,7 @@ function scrape(html: string, url: string): ScrapedData {
     schemaOrg,
     ecommercePlatformHints,
     addressSnippets: addressSnippets.slice(0, 3),
+    companyNumbers: companyNumbers.slice(0, 3),
   };
 }
 
@@ -305,38 +339,75 @@ interface CompaniesHouseData {
   sicCodes?: string[];
 }
 
-async function lookupCompaniesHouse(companyName: string): Promise<CompaniesHouseData | null> {
-  if (!companyName) return null;
-
+/** Build auth headers for CH API */
+function chHeaders(): Record<string, string> {
   const apiKey = process.env.COMPANIES_HOUSE_API_KEY;
+  const h: Record<string, string> = { Accept: "application/json" };
+  if (apiKey) {
+    h.Authorization = "Basic " + Buffer.from(apiKey + ":").toString("base64");
+  }
+  return h;
+}
 
+/** Fetch with timeout helper */
+async function fetchWithTimeout(url: string, headers: Record<string, string>, ms = 10_000): Promise<Response> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), ms);
   try {
-    // Strip common suffixes to get a better search term
+    return await fetch(url, { headers, signal: controller.signal });
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/** Parse a CH company profile into our data structure */
+function parseChCompany(company: Record<string, unknown>): CompaniesHouseData {
+  const addr = (company.address || company.registered_office_address || {}) as Record<string, string>;
+  return {
+    registeredName: (company.title || company.company_name || undefined) as string | undefined,
+    registrationNumber: (company.company_number || undefined) as string | undefined,
+    registeredAddress: {
+      addressLine1: addr.address_line_1 || undefined,
+      addressLine2: addr.address_line_2 || undefined,
+      city: addr.locality || undefined,
+      county: addr.region || undefined,
+      postcode: addr.postal_code || undefined,
+      country: addr.country || undefined,
+    },
+    companyStatus: (company.company_status || undefined) as string | undefined,
+    dateOfCreation: (company.date_of_creation || undefined) as string | undefined,
+    sicCodes: (company.sic_codes || undefined) as string[] | undefined,
+  };
+}
+
+/** Direct lookup by company number — most reliable */
+async function lookupByNumber(companyNumber: string): Promise<CompaniesHouseData | null> {
+  try {
+    const url = `https://api.company-information.service.gov.uk/company/${companyNumber}`;
+    const res = await fetchWithTimeout(url, chHeaders());
+    if (!res.ok) {
+      console.log(`Companies House direct lookup returned ${res.status} for ${companyNumber}`);
+      return null;
+    }
+    const data = await res.json();
+    return parseChCompany(data);
+  } catch (err) {
+    console.error("Companies House direct lookup error:", err);
+    return null;
+  }
+}
+
+/** Search by company name — fallback when no number found */
+async function lookupByName(companyName: string): Promise<CompaniesHouseData | null> {
+  try {
     const searchTerm = companyName
       .replace(/\s*(Ltd|Limited|PLC|LLP|Inc|\.co\.uk|\.com)\s*/gi, "")
       .trim();
 
     if (searchTerm.length < 2) return null;
 
-    const searchUrl = `https://api.company-information.service.gov.uk/search/companies?q=${encodeURIComponent(searchTerm)}&items_per_page=5`;
-
-    const headers: Record<string, string> = {
-      Accept: "application/json",
-    };
-
-    // CH API uses HTTP Basic auth with the API key as username and empty password
-    if (apiKey) {
-      headers.Authorization = "Basic " + Buffer.from(apiKey + ":").toString("base64");
-    }
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10_000);
-
-    const res = await fetch(searchUrl, {
-      headers,
-      signal: controller.signal,
-    });
-    clearTimeout(timeout);
+    const url = `https://api.company-information.service.gov.uk/search/companies?q=${encodeURIComponent(searchTerm)}&items_per_page=5`;
+    const res = await fetchWithTimeout(url, chHeaders());
 
     if (!res.ok) {
       console.log(`Companies House search returned ${res.status} for "${searchTerm}"`);
@@ -347,7 +418,7 @@ async function lookupCompaniesHouse(companyName: string): Promise<CompaniesHouse
     const items = data.items;
     if (!items || items.length === 0) return null;
 
-    // Find the best match — prefer active companies, and those whose name contains our search term
+    // Prefer active companies whose name contains our search term
     const searchLower = searchTerm.toLowerCase();
     const bestMatch = items.find(
       (item: Record<string, unknown>) =>
@@ -356,27 +427,36 @@ async function lookupCompaniesHouse(companyName: string): Promise<CompaniesHouse
          searchLower.includes(String(item.title || "").toLowerCase().replace(/\s*(ltd|limited|plc|llp)\s*/gi, "").trim()))
     ) || items[0];
 
-    const addr = bestMatch.address || {};
-
-    return {
-      registeredName: bestMatch.title || undefined,
-      registrationNumber: bestMatch.company_number || undefined,
-      registeredAddress: {
-        addressLine1: addr.address_line_1 || undefined,
-        addressLine2: addr.address_line_2 || undefined,
-        city: addr.locality || undefined,
-        county: addr.region || undefined,
-        postcode: addr.postal_code || undefined,
-        country: addr.country || undefined,
-      },
-      companyStatus: bestMatch.company_status || undefined,
-      dateOfCreation: bestMatch.date_of_creation || undefined,
-      sicCodes: bestMatch.sic_codes || undefined,
-    };
+    return parseChCompany(bestMatch);
   } catch (err) {
-    console.error("Companies House lookup error:", err);
+    console.error("Companies House name search error:", err);
     return null;
   }
+}
+
+/** Main CH lookup — tries direct number lookup first, then name search */
+async function lookupCompaniesHouse(
+  companyName: string,
+  companyNumbers: string[],
+  aiRegistrationNumber?: string,
+): Promise<CompaniesHouseData | null> {
+  // Priority 1: direct lookup by number found on the website or by AI
+  const numbersToTry = [...companyNumbers];
+  if (aiRegistrationNumber && !numbersToTry.includes(aiRegistrationNumber)) {
+    numbersToTry.push(aiRegistrationNumber);
+  }
+
+  for (const num of numbersToTry) {
+    const result = await lookupByNumber(num);
+    if (result) return result;
+  }
+
+  // Priority 2: search by name
+  if (companyName) {
+    return lookupByName(companyName);
+  }
+
+  return null;
 }
 
 // ─── Route handler ───────────────────────────────────────────────────────────
@@ -409,9 +489,9 @@ export async function POST(request: NextRequest) {
     const enriched = await aiEnrich(scraped, url);
 
     // Phase 3: Companies House lookup
-    // Use the AI-extracted name, or fall back to the page title
+    // Prefer direct number lookup (from scraper or AI), fall back to name search
     const searchName = enriched.name || enriched.tradingName || scraped.title.split(/[|\-–—]/).shift()?.trim() || "";
-    const chData = await lookupCompaniesHouse(searchName);
+    const chData = await lookupCompaniesHouse(searchName, scraped.companyNumbers, enriched.registrationNumber);
 
     if (chData) {
       // The registered name from CH is the legal entity name
