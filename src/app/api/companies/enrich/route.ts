@@ -45,6 +45,7 @@ interface ScrapedData {
   ecommercePlatformHints: string[];
   addressSnippets: string[];
   companyNumbers: string[];  // Potential Companies House numbers found on page
+  vatNumbers: string[];      // VAT numbers found on page
 }
 
 function scrape(html: string, url: string): ScrapedData {
@@ -130,12 +131,20 @@ function scrape(html: string, url: string): ScrapedData {
   // Look in footer and full HTML for patterns like "Company No: 12345678" or just standalone 8-digit numbers
   const companyNumbers: string[] = [];
   const fullText = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-  // Explicit patterns first: "Company No 12345678", "Reg No: 12345678", "Registration Number 12345678"
-  const explicitRegex = /(?:company|registration|registered|reg)\s*(?:number|no\.?|#)?\s*:?\s*(\d{7,8})/gi;
+  // Explicit patterns: "Company No 12345678", "Reg No: 12345678", "Company Reg Number - 15521657"
+  // Skip VAT numbers — they match the same pattern but are prefixed with "VAT"
+  const explicitRegex = /(?:company|registration|registered|reg)\s*(?:number|no\.?|#)?\s*[-:.#]?\s*(\d{7,8})/gi;
+  const vatRegex = /vat\s*(?:reg|registration)?\s*(?:number|no\.?|#)?\s*[-:.#]?\s*(\d{7,8})/gi;
+  const vatNumbers = new Set<string>();
+  let vatMatch;
+  while ((vatMatch = vatRegex.exec(fullText)) !== null) {
+    vatNumbers.add(vatMatch[1].padStart(8, "0"));
+  }
   let match;
   while ((match = explicitRegex.exec(fullText)) !== null) {
     const num = match[1].padStart(8, "0");
-    if (!companyNumbers.includes(num)) companyNumbers.push(num);
+    // Skip if this number was identified as a VAT number
+    if (!companyNumbers.includes(num) && !vatNumbers.has(num)) companyNumbers.push(num);
   }
   // Fallback: any 8-digit number in the footer area
   if (companyNumbers.length === 0) {
@@ -170,6 +179,7 @@ function scrape(html: string, url: string): ScrapedData {
     ecommercePlatformHints,
     addressSnippets: addressSnippets.slice(0, 3),
     companyNumbers: companyNumbers.slice(0, 3),
+    vatNumbers: [...vatNumbers].slice(0, 2),
   };
 }
 
