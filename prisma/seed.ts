@@ -23,7 +23,7 @@ async function main() {
   const stages = await Promise.all([
     prisma.pipelineStage.create({
       data: {
-        name: "Lead In",
+        name: "Inbound / New Lead",
         order: 1,
         colour: "#ec4899",
         isDefault: true,
@@ -33,8 +33,18 @@ async function main() {
     }),
     prisma.pipelineStage.create({
       data: {
-        name: "Qualified",
+        name: "First Contact Attempted",
         order: 2,
+        colour: "#f97316",
+        isDefault: false,
+        isWon: false,
+        isLost: false,
+      },
+    }),
+    prisma.pipelineStage.create({
+      data: {
+        name: "Further Contact Attempted",
+        order: 3,
         colour: "#f59e0b",
         isDefault: false,
         isWon: false,
@@ -43,8 +53,58 @@ async function main() {
     }),
     prisma.pipelineStage.create({
       data: {
-        name: "Proposal",
-        order: 3,
+        name: "Qualified Lead",
+        order: 4,
+        colour: "#eab308",
+        isDefault: false,
+        isWon: false,
+        isLost: false,
+      },
+    }),
+    prisma.pipelineStage.create({
+      data: {
+        name: "Pricing Required",
+        order: 5,
+        colour: "#84cc16",
+        isDefault: false,
+        isWon: false,
+        isLost: false,
+      },
+    }),
+    prisma.pipelineStage.create({
+      data: {
+        name: "Pricing Sent",
+        order: 6,
+        colour: "#22c55e",
+        isDefault: false,
+        isWon: false,
+        isLost: false,
+      },
+    }),
+    prisma.pipelineStage.create({
+      data: {
+        name: "Follow-Up",
+        order: 7,
+        colour: "#14b8a6",
+        isDefault: false,
+        isWon: false,
+        isLost: false,
+      },
+    }),
+    prisma.pipelineStage.create({
+      data: {
+        name: "Active Follow-Up",
+        order: 8,
+        colour: "#06b6d4",
+        isDefault: false,
+        isWon: false,
+        isLost: false,
+      },
+    }),
+    prisma.pipelineStage.create({
+      data: {
+        name: "Demo Booked",
+        order: 9,
         colour: "#3b82f6",
         isDefault: false,
         isWon: false,
@@ -53,8 +113,18 @@ async function main() {
     }),
     prisma.pipelineStage.create({
       data: {
-        name: "Negotiation",
-        order: 4,
+        name: "Demo Completed",
+        order: 10,
+        colour: "#6366f1",
+        isDefault: false,
+        isWon: false,
+        isLost: false,
+      },
+    }),
+    prisma.pipelineStage.create({
+      data: {
+        name: "Account Form Sent",
+        order: 11,
         colour: "#8b5cf6",
         isDefault: false,
         isWon: false,
@@ -63,8 +133,18 @@ async function main() {
     }),
     prisma.pipelineStage.create({
       data: {
-        name: "Won",
-        order: 5,
+        name: "Assigned to Onboarding",
+        order: 12,
+        colour: "#a855f7",
+        isDefault: false,
+        isWon: false,
+        isLost: false,
+      },
+    }),
+    prisma.pipelineStage.create({
+      data: {
+        name: "Go Live",
+        order: 13,
         colour: "#10b981",
         isDefault: false,
         isWon: true,
@@ -74,7 +154,7 @@ async function main() {
     prisma.pipelineStage.create({
       data: {
         name: "Lost",
-        order: 6,
+        order: 14,
         colour: "#6b7280",
         isDefault: false,
         isWon: false,
@@ -473,7 +553,7 @@ async function main() {
         probability: 90,
         expectedCloseDate: new Date(new Date().getTime() + 30 * 24 * 60 * 60 * 1000),
         description: "Enterprise platform implementation project",
-        stageId: stages[4].id, // Won
+        stageId: stages[12].id, // Go Live
         ownerId: adminUser.id,
         companyId: companies[0].id,
         contacts: {
@@ -490,7 +570,7 @@ async function main() {
         probability: 75,
         expectedCloseDate: new Date(new Date().getTime() + 45 * 24 * 60 * 60 * 1000),
         description: "Strategic consulting engagement for digital transformation",
-        stageId: stages[3].id, // Negotiation
+        stageId: stages[7].id, // Active Follow-Up
         ownerId: adminUser.id,
         companyId: companies[1].id,
         contacts: {
@@ -506,7 +586,7 @@ async function main() {
         probability: 50,
         expectedCloseDate: new Date(new Date().getTime() + 60 * 24 * 60 * 60 * 1000),
         description: "Long-term partnership and service agreement",
-        stageId: stages[2].id, // Proposal
+        stageId: stages[5].id, // Pricing Sent
         ownerId: adminUser.id,
         companyId: companies[2].id,
         contacts: {
@@ -522,7 +602,7 @@ async function main() {
         probability: 30,
         expectedCloseDate: new Date(new Date().getTime() + 75 * 24 * 60 * 60 * 1000),
         description: "Comprehensive digital marketing campaign",
-        stageId: stages[1].id, // Qualified
+        stageId: stages[3].id, // Qualified Lead
         ownerId: adminUser.id,
         companyId: companies[3].id,
         contacts: {
@@ -538,7 +618,7 @@ async function main() {
         probability: 60,
         expectedCloseDate: new Date(new Date().getTime() + 90 * 24 * 60 * 60 * 1000),
         description: "Multi-region cloud infrastructure implementation",
-        stageId: stages[2].id, // Proposal
+        stageId: stages[8].id, // Demo Booked
         ownerId: adminUser.id,
         companyId: companies[4].id,
         contacts: {
