@@ -840,14 +840,23 @@ export default function CompanyDetailPage() {
 
             {/* Deals Panel */}
             <div className="bg-white rounded-lg border border-slate-200 p-6">
-              <h3 className="text-lg font-semibold text-slate-900 mb-4">
-                Deals
-                {company.deals && (
-                  <span className="ml-2 inline-block px-2 py-1 bg-slate-100 text-slate-700 rounded text-sm font-medium">
-                    {company.deals.length}
-                  </span>
-                )}
-              </h3>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-semibold text-slate-900 flex items-center gap-2">
+                  Deals
+                  {company.deals && (
+                    <span className="inline-block px-2 py-1 bg-slate-100 text-slate-700 rounded text-sm font-medium">
+                      {company.deals.length}
+                    </span>
+                  )}
+                </h3>
+                <button
+                  onClick={() => router.push(`/deals/new?companyId=${company.id}`)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  New Deal
+                </button>
+              </div>
 
               {company.deals && company.deals.length > 0 ? (
                 <div className="space-y-3">

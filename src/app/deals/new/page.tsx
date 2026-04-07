@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useState, useRef } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import PageHeader from "@/components/page-header";
 import { ChevronLeft, Search, X, Building2 } from "lucide-react";
 
@@ -24,8 +24,9 @@ interface CompanyResult {
   totalWeeklyMargin?: number;
 }
 
-export default function NewDealPage() {
+function NewDealForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [stages, setStages] = useState<PipelineStage[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +71,30 @@ export default function NewDealPage() {
     };
 
     fetchStages();
+
+    // Pre-fill company if companyId is in URL
+    const prefillCompanyId = searchParams.get("companyId");
+    if (prefillCompanyId) {
+      fetch(`/api/companies/${prefillCompanyId}`)
+        .then((res) => res.json())
+        .then((company) => {
+          if (company && company.id) {
+            setSelectedCompany({
+              id: company.id,
+              name: company.name,
+              tradingName: company.tradingName,
+              industry: company.industry,
+              city: company.city,
+              status: company.status,
+              leadPriority: company.leadPriority,
+              ecommercePlatforms: company.ecommercePlatforms,
+              parcelsPerWeek: company.parcelsPerWeek,
+              totalWeeklyMargin: company.totalWeeklyMargin,
+            });
+          }
+        })
+        .catch(() => {});
+    }
 
     // Fetch current user
     fetch("/api/users")
@@ -438,5 +463,13 @@ export default function NewDealPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function NewDealPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-slate-500">Loading...</div>}>
+      <NewDealForm />
+    </Suspense>
   );
 }
