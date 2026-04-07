@@ -158,6 +158,107 @@ export async function GET(request: NextRequest) {
         };
       });
 
+    // ── Lead Source conversion data (Marketing tab) ──
+    const sourceMap: Record<string, { total: number; won: number; lost: number; open: number; totalValue: number; wonValue: number; deals: Array<{ id: string; title: string; companyName: string; value: number; stageName: string; isWon: boolean; isLost: boolean }> }> = {};
+
+    deals.forEach((d) => {
+      const source = d.company?.source || "Unknown";
+      if (!sourceMap[source]) {
+        sourceMap[source] = { total: 0, won: 0, lost: 0, open: 0, totalValue: 0, wonValue: 0, deals: [] };
+      }
+      const entry = sourceMap[source];
+      const val = d.value ? parseFloat(String(d.value)) : 0;
+      entry.total++;
+      entry.totalValue += val;
+
+      const isWon = onboardingStageIds.has(d.stageId);
+      const isLost = lostStageIds.has(d.stageId);
+
+      if (isWon) { entry.won++; entry.wonValue += val; }
+      else if (isLost) { entry.lost++; }
+      else { entry.open++; }
+
+      entry.deals.push({
+        id: d.id,
+        title: d.title,
+        companyName: d.company?.name || d.title,
+        value: val,
+        stageName: d.stage.name,
+        isWon,
+        isLost,
+      });
+    });
+
+    const leadSources = Object.entries(sourceMap)
+      .map(([source, data]) => ({
+        source,
+        ...data,
+        conversionRate: data.won + data.lost > 0
+          ? (data.won / (data.won + data.lost)) * 100
+          : null, // null = no decided deals yet
+      }))
+      .sort((a, b) => b.total - a.total);
+
+    // ── Stuck Deals data (Stuck Deals tab) ──
+    // Group stages by keyword for the 4 stuck categories
+    const stuckGroups = [
+      { key: "Pricing", keywords: ["pricing required", "pricing sent", "pricing request"], colour: "#8b5cf6", threshold: 7 },
+      { key: "Demo", keywords: ["demo booked", "demo completed"], colour: "#ef4444", threshold: 7 },
+      { key: "Account Form", keywords: ["account form sent", "account form"], colour: "#06b6d4", threshold: 7 },
+      { key: "Follow-Up", keywords: ["follow up", "follow-up", "active follow up", "active follow-up"], colour: "#f59e0b", threshold: 7 },
+    ];
+
+    // Fetch stage history for time-in-stage calculation
+    const stageHistoryAll = await prisma.dealStageHistory.findMany({
+      orderBy: { createdAt: "asc" },
+      select: { dealId: true, toStageId: true, createdAt: true },
+    });
+
+    // Build a lookup: dealId -> latest move to current stage timestamp
+    const lastMoveToStage: Record<string, Date> = {};
+    stageHistoryAll.forEach((h) => {
+      // Keep overwriting — the last entry for each deal+stage is the most recent
+      lastMoveToStage[`${h.dealId}:${h.toStageId}`] = h.createdAt;
+    });
+
+    const stuckDeals = stuckGroups.map((group) => {
+      // Find matching stage IDs
+      const matchingStageIds = stages
+        .filter((s) => group.keywords.some((kw) => s.name.toLowerCase().includes(kw)))
+        .map((s) => s.id);
+
+      // Find deals in these stages
+      const dealsInGroup = allOpenDeals
+        .filter((d) => matchingStageIds.includes(d.stageId))
+        .map((d) => {
+          // Calculate days in stage from history, fall back to updatedAt/createdAt
+          const historyKey = `${d.id}:${d.stageId}`;
+          const stageEnteredAt = lastMoveToStage[historyKey] || d.updatedAt || d.createdAt;
+          const daysInStage = Math.max(0, Math.floor((Date.now() - new Date(stageEnteredAt).getTime()) / 86400000));
+
+          return {
+            id: d.id,
+            title: d.title,
+            companyName: d.company?.name || d.title,
+            value: d.value ? parseFloat(String(d.value)) : 0,
+            stageName: d.stage.name,
+            ownerName: d.owner?.name || "—",
+            daysInStage,
+            stageEnteredAt,
+          };
+        })
+        .filter((d) => d.daysInStage >= group.threshold)
+        .sort((a, b) => b.daysInStage - a.daysInStage);
+
+      return {
+        key: group.key,
+        colour: group.colour,
+        threshold: group.threshold,
+        stuckCount: dealsInGroup.length,
+        deals: dealsInGroup,
+      };
+    });
+
     return NextResponse.json({
       // KPIs
       totalOpportunities,
@@ -178,6 +279,10 @@ export async function GET(request: NextRequest) {
       },
       // Funnel
       funnelStages,
+      // Marketing — lead sources
+      leadSources,
+      // Stuck deals
+      stuckDeals,
       // Activities (keep existing)
       recentActivities,
       upcomingActivities,

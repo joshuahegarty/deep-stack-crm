@@ -5,9 +5,10 @@ import PageHeader from "@/components/page-header";
 import {
   Target, PoundSterling, TrendingUp, Trophy, BarChart3,
   ShieldCheck, CheckCircle, AlertTriangle, XCircle,
-  Activity, ChevronRight
+  Activity, ChevronRight, Clock, ArrowRight, Megaphone,
+  AlertOctagon, User
 } from "lucide-react";
-import { formatDistanceToNow } from "date-fns";
+import { formatDistanceToNow, format } from "date-fns";
 
 // ── Rainbow colours matching GHL dashboard ──
 const RAINBOW = [
@@ -36,6 +37,47 @@ interface FunnelStage {
   deals: FunnelDeal[];
 }
 
+interface LeadSourceDeal {
+  id: string;
+  title: string;
+  companyName: string;
+  value: number;
+  stageName: string;
+  isWon: boolean;
+  isLost: boolean;
+}
+
+interface LeadSource {
+  source: string;
+  total: number;
+  won: number;
+  lost: number;
+  open: number;
+  totalValue: number;
+  wonValue: number;
+  conversionRate: number | null;
+  deals: LeadSourceDeal[];
+}
+
+interface StuckDeal {
+  id: string;
+  title: string;
+  companyName: string;
+  value: number;
+  stageName: string;
+  ownerName: string;
+  daysInStage: number;
+  stageEnteredAt: string;
+}
+
+interface StuckGroup {
+  key: string;
+  colour: string;
+  threshold: number;
+  stuckCount: number;
+  deals: StuckDeal[];
+}
+
 interface DashboardData {
   totalOpportunities: number;
   pipelineCount: number;
@@ -53,6 +95,8 @@ interface DashboardData {
     missing: Record<string, number>;
   };
   funnelStages: FunnelStage[];
+  leadSources: LeadSource[];
+  stuckDeals: StuckGroup[];
   recentActivities: Array<{
     id: string;
     type: string;
@@ -73,29 +117,21 @@ interface DashboardData {
   }>;
 }
 
-// ── KPI Card component ──
+type TabId = "sales" | "marketing" | "stuck";
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// SHARED COMPONENTS
+// ═══════════════════════════════════════════════════════════════════════════════
 
 function KpiCard({
-  label,
-  value,
-  sub,
-  icon,
-  borderColour,
-  children,
+  label, value, sub, icon, borderColour, children,
 }: {
-  label: string;
-  value: string;
-  sub: string;
-  icon: React.ReactNode;
-  borderColour?: string;
-  children?: React.ReactNode;
+  label: string; value: string; sub: string; icon: React.ReactNode;
+  borderColour?: string; children?: React.ReactNode;
 }) {
   const [showTooltip, setShowTooltip] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
   return (
     <div
-      ref={ref}
       className="relative bg-white rounded-lg border border-slate-200 p-5 shadow-sm hover:shadow-md transition-shadow cursor-default"
       style={borderColour ? { borderColor: borderColour } : undefined}
       onMouseEnter={() => setShowTooltip(true)}
@@ -103,9 +139,7 @@ function KpiCard({
     >
       <div className="flex items-start justify-between">
         <div>
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
-            {label}
-          </p>
+          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">{label}</p>
           <p className="text-2xl font-bold text-slate-900">{value}</p>
           <p className="text-xs text-slate-500 mt-1">{sub}</p>
         </div>
@@ -120,17 +154,7 @@ function KpiCard({
   );
 }
 
-// ── Funnel Bar component ──
-
-function FunnelBar({
-  stage,
-  maxCount,
-  colourIndex,
-}: {
-  stage: FunnelStage;
-  maxCount: number;
-  colourIndex: number;
-}) {
+function FunnelBar({ stage, maxCount, colourIndex }: { stage: FunnelStage; maxCount: number; colourIndex: number }) {
   const [showTooltip, setShowTooltip] = useState(false);
   const pct = maxCount > 0 ? (stage.count / maxCount) * 100 : 0;
   const colour = RAINBOW[colourIndex % RAINBOW.length];
@@ -141,34 +165,23 @@ function FunnelBar({
       onMouseEnter={() => setShowTooltip(true)}
       onMouseLeave={() => setShowTooltip(false)}
     >
-      {/* Stage name */}
       <div className="w-48 flex-shrink-0 text-right">
         <span className="text-sm font-medium text-slate-700">{stage.name}</span>
       </div>
-
-      {/* Bar track */}
       <div className="flex-1 h-9 bg-slate-100 rounded-lg overflow-hidden relative">
         <div
           className="h-full rounded-lg flex items-center px-3 transition-all duration-300 min-w-[32px]"
           style={{ width: `${Math.max(pct, 4)}%`, backgroundColor: colour }}
         >
-          <span className="text-white text-sm font-bold drop-shadow-sm">
-            {stage.count}
-          </span>
+          <span className="text-white text-sm font-bold drop-shadow-sm">{stage.count}</span>
         </div>
       </div>
-
-      {/* Stats */}
       <div className="w-36 flex-shrink-0 text-sm">
         <span className="font-semibold text-slate-900">
           £{stage.totalValue.toLocaleString("en-GB", { maximumFractionDigits: 0 })}
         </span>
-        <span className="text-slate-400 ml-1.5">
-          · {stage.count} {stage.count === 1 ? "deal" : "deals"}
-        </span>
+        <span className="text-slate-400 ml-1.5">· {stage.count} {stage.count === 1 ? "deal" : "deals"}</span>
       </div>
-
-      {/* Hover tooltip */}
       {showTooltip && (
         <div className="absolute left-48 top-full z-50 mt-1 ml-4 bg-slate-900 text-white rounded-xl shadow-2xl p-4 min-w-[340px] max-h-[300px] overflow-y-auto text-xs">
           <h4 className="font-semibold text-sm mb-3" style={{ color: colour }}>
@@ -188,9 +201,7 @@ function FunnelBar({
                   <tr key={d.id} className="border-t border-slate-700">
                     <td className="py-1.5 pr-3">{d.companyName}</td>
                     <td className="py-1.5 text-right whitespace-nowrap">
-                      {d.value > 0
-                        ? `£${d.value.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`
-                        : "—"}
+                      {d.value > 0 ? `£${d.value.toLocaleString("en-GB", { maximumFractionDigits: 0 })}` : "—"}
                     </td>
                     <td className="py-1.5 text-right whitespace-nowrap text-amber-300">
                       {formatDistanceToNow(new Date(d.createdAt), { addSuffix: false })}
@@ -208,12 +219,465 @@ function FunnelBar({
   );
 }
 
-// ── Main Dashboard ──
+// ═══════════════════════════════════════════════════════════════════════════════
+// TAB: SALES
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function SalesTab({ data }: { data: DashboardData }) {
+  const maxCount = Math.max(...data.funnelStages.map((s) => s.count), 1);
+  const compPct = data.dataCompleteness.percentage;
+  const compColour = compPct >= 90 ? "#22c55e" : compPct >= 70 ? "#f59e0b" : "#ef4444";
+
+  return (
+    <>
+      {/* KPI Row */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
+        <KpiCard label="Total Opportunities" value={data.totalOpportunities.toLocaleString()}
+          sub={`${data.pipelineCount} pipeline · ${data.onboardingCount} onboarding`}
+          icon={<Target className="w-6 h-6" />}
+        >
+          <h4 className="font-semibold text-indigo-400 mb-2">All Open Opportunities</h4>
+          <p className="text-slate-300">{data.pipelineCount} in pipeline, {data.onboardingCount} in onboarding</p>
+        </KpiCard>
+
+        <KpiCard label="Pipeline Margin"
+          value={`£${data.pipelineMargin.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`}
+          sub={`${data.pipelineCount} active leads`}
+          icon={<PoundSterling className="w-6 h-6" />}
+        />
+
+        <KpiCard label="Onboarding Margin"
+          value={`£${data.onboardingMargin.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`}
+          sub={`${data.onboardingCount} moved to onboarding`}
+          icon={<TrendingUp className="w-6 h-6" />}
+        />
+
+        <KpiCard label="Win Rate" value={`${data.winRate.toFixed(1)}%`}
+          sub={`${data.wonCount} won vs ${data.lostCount} lost`}
+          icon={<Trophy className="w-6 h-6" />}
+        >
+          <h4 className="font-semibold text-indigo-400 mb-2">Win vs Lost</h4>
+          <div className="flex gap-4 mt-2">
+            <div className="flex items-center gap-1.5">
+              <div className="w-3 h-3 rounded-full bg-green-500" />
+              <span>Won: {data.wonCount}</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <div className="w-3 h-3 rounded-full bg-red-500" />
+              <span>Lost: {data.lostCount}</span>
+            </div>
+          </div>
+          {(data.wonCount > 0 || data.lostCount > 0) && (
+            <div className="mt-3 h-3 rounded-full bg-red-500 overflow-hidden flex">
+              <div className="h-full bg-green-500 transition-all"
+                style={{ width: `${(data.wonCount / (data.wonCount + data.lostCount)) * 100}%` }}
+              />
+            </div>
+          )}
+        </KpiCard>
+
+        <KpiCard label="Avg Deal Margin"
+          value={`£${data.avgDealMargin.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`}
+          sub={`from ${data.onboardingCount} onboarded`}
+          icon={<BarChart3 className="w-6 h-6" />}
+        />
+
+        <KpiCard label="Data Completeness" value={`${compPct}%`}
+          sub={`${data.dataCompleteness.complete} of ${data.dataCompleteness.total} fully complete`}
+          icon={<ShieldCheck className="w-6 h-6" />} borderColour={compColour}
+        >
+          <h4 className="font-semibold mb-3" style={{ color: compColour }}>
+            Data Completeness — {compPct}%
+          </h4>
+          <p className="text-slate-300 mb-3">
+            Checked against 5 criteria on {data.dataCompleteness.total} open deals:
+          </p>
+          <div className="space-y-2">
+            {[
+              { key: "name", label: "Business Name" },
+              { key: "source", label: "Lead Source" },
+              { key: "owner", label: "Deal Owner" },
+              { key: "email", label: "Email Address" },
+              { key: "phone", label: "Phone Number" },
+            ].map((field) => {
+              const missing = data.dataCompleteness.missing[field.key] || 0;
+              const present = data.dataCompleteness.total - missing;
+              const fieldPct = data.dataCompleteness.total > 0 ? Math.round((present / data.dataCompleteness.total) * 100) : 0;
+              const fieldColour = fieldPct >= 90 ? "#22c55e" : fieldPct >= 70 ? "#f59e0b" : "#ef4444";
+              return (
+                <div key={field.key} className="flex items-center gap-2">
+                  {missing === 0 ? <CheckCircle className="w-3.5 h-3.5 text-green-400 flex-shrink-0" />
+                    : missing <= 2 ? <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                    : <XCircle className="w-3.5 h-3.5 text-red-400 flex-shrink-0" />}
+                  <span className="flex-1">{field.label}</span>
+                  <span style={{ color: fieldColour }} className="font-semibold">{fieldPct}%</span>
+                  {missing > 0 && <span className="text-slate-500">({missing} missing)</span>}
+                </div>
+              );
+            })}
+          </div>
+        </KpiCard>
+      </div>
+
+      {/* Pipeline Funnel */}
+      <div className="bg-white rounded-xl border border-slate-200 mb-8 overflow-hidden">
+        <div className="px-6 py-5 border-b border-slate-200">
+          <h2 className="text-base font-semibold text-slate-900">Pipeline Funnel</h2>
+        </div>
+        <div className="p-6 space-y-3">
+          {data.funnelStages.map((stage, i) => (
+            <FunnelBar key={stage.id} stage={stage} maxCount={maxCount} colourIndex={i} />
+          ))}
+        </div>
+      </div>
+
+      {/* Activities */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-white rounded-xl border border-slate-200 p-6">
+          <h2 className="text-base font-semibold text-slate-900 mb-4">Upcoming Tasks</h2>
+          <div className="space-y-3">
+            {data.upcomingActivities.length > 0 ? data.upcomingActivities.slice(0, 5).map((a) => (
+              <div key={a.id} className="flex items-center gap-3 pb-3 border-b border-slate-100 last:border-b-0">
+                <ChevronRight className="w-4 h-4 text-amber-500 flex-shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-slate-900 truncate">{a.subject}</p>
+                  <p className="text-xs text-slate-500">{formatDistanceToNow(new Date(a.dueDate), { addSuffix: true })}</p>
+                </div>
+              </div>
+            )) : <p className="text-sm text-slate-500 text-center py-4">No upcoming tasks</p>}
+          </div>
+        </div>
+        <div className="bg-white rounded-xl border border-slate-200 p-6">
+          <h2 className="text-base font-semibold text-slate-900 mb-4">Recent Activity</h2>
+          <div className="space-y-3">
+            {data.recentActivities.length > 0 ? data.recentActivities.slice(0, 5).map((a) => (
+              <div key={a.id} className="flex items-center gap-3 pb-3 border-b border-slate-100 last:border-b-0">
+                <Activity className="w-4 h-4 text-indigo-500 flex-shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-slate-900 truncate">{a.subject}</p>
+                  <p className="text-xs text-slate-500">
+                    {a.contact ? `${a.contact.firstName} ${a.contact.lastName}` : a.company?.name || "General"}
+                  </p>
+                </div>
+              </div>
+            )) : <p className="text-sm text-slate-500 text-center py-4">No recent activities</p>}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// TAB: MARKETING (Lead Source Conversion)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function MarketingTab({ data }: { data: DashboardData }) {
+  const [expandedSource, setExpandedSource] = useState<string | null>(null);
+
+  const totalDeals = data.leadSources.reduce((s, ls) => s + ls.total, 0);
+  const totalWon = data.leadSources.reduce((s, ls) => s + ls.won, 0);
+  const totalLost = data.leadSources.reduce((s, ls) => s + ls.lost, 0);
+  const totalValue = data.leadSources.reduce((s, ls) => s + ls.totalValue, 0);
+  const totalWonValue = data.leadSources.reduce((s, ls) => s + ls.wonValue, 0);
+  const overallConversion = totalWon + totalLost > 0 ? (totalWon / (totalWon + totalLost)) * 100 : 0;
+
+  return (
+    <>
+      {/* Summary KPIs */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+        <KpiCard label="Total Leads" value={totalDeals.toLocaleString()}
+          sub={`across ${data.leadSources.length} sources`}
+          icon={<Megaphone className="w-6 h-6" />}
+        />
+        <KpiCard label="Overall Conversion"
+          value={`${overallConversion.toFixed(1)}%`}
+          sub={`${totalWon} won / ${totalWon + totalLost} decided`}
+          icon={<Trophy className="w-6 h-6" />}
+        />
+        <KpiCard label="Total Pipeline Value"
+          value={`£${totalValue.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`}
+          sub="across all sources"
+          icon={<PoundSterling className="w-6 h-6" />}
+        />
+        <KpiCard label="Won Value"
+          value={`£${totalWonValue.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`}
+          sub={`from ${totalWon} converted deals`}
+          icon={<TrendingUp className="w-6 h-6" />}
+        />
+      </div>
+
+      {/* Lead Source Table */}
+      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div className="px-6 py-5 border-b border-slate-200">
+          <h2 className="text-base font-semibold text-slate-900">Lead Source Conversion</h2>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead>
+              <tr className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                <th className="text-left px-6 py-3">Source</th>
+                <th className="text-center px-4 py-3">Total</th>
+                <th className="text-center px-4 py-3">Won</th>
+                <th className="text-center px-4 py-3">Lost</th>
+                <th className="text-center px-4 py-3">Open</th>
+                <th className="text-right px-4 py-3">Total Value</th>
+                <th className="text-right px-4 py-3">Won Value</th>
+                <th className="text-center px-6 py-3">Conversion</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.leadSources.map((ls, idx) => {
+                const convColour = ls.conversionRate === null
+                  ? "text-slate-400"
+                  : ls.conversionRate >= 50
+                  ? "text-green-600"
+                  : ls.conversionRate >= 25
+                  ? "text-amber-600"
+                  : "text-red-600";
+
+                const isExpanded = expandedSource === ls.source;
+                const barColour = RAINBOW[idx % RAINBOW.length];
+
+                return (
+                  <tr key={ls.source} className="border-t border-slate-100 hover:bg-slate-50 cursor-pointer group"
+                    onClick={() => setExpandedSource(isExpanded ? null : ls.source)}
+                  >
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: barColour }} />
+                        <div>
+                          <p className="text-sm font-semibold text-slate-900">{ls.source}</p>
+                          {isExpanded && ls.deals.length > 0 && (
+                            <div className="mt-3 space-y-1.5">
+                              {ls.deals.map((d) => (
+                                <div key={d.id} className="flex items-center gap-2 text-xs">
+                                  {d.isWon ? (
+                                    <CheckCircle className="w-3.5 h-3.5 text-green-500 flex-shrink-0" />
+                                  ) : d.isLost ? (
+                                    <XCircle className="w-3.5 h-3.5 text-red-500 flex-shrink-0" />
+                                  ) : (
+                                    <Clock className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
+                                  )}
+                                  <span className="text-slate-700">{d.companyName}</span>
+                                  <span className="text-slate-400">·</span>
+                                  <span className="text-slate-500">{d.stageName}</span>
+                                  {d.value > 0 && (
+                                    <>
+                                      <span className="text-slate-400">·</span>
+                                      <span className="font-medium text-slate-700">
+                                        £{d.value.toLocaleString("en-GB", { maximumFractionDigits: 0 })}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="text-center px-4 py-4 text-sm font-semibold text-slate-900">{ls.total}</td>
+                    <td className="text-center px-4 py-4 text-sm font-semibold text-green-600">{ls.won}</td>
+                    <td className="text-center px-4 py-4 text-sm font-semibold text-red-600">{ls.lost}</td>
+                    <td className="text-center px-4 py-4 text-sm text-amber-600">{ls.open}</td>
+                    <td className="text-right px-4 py-4 text-sm text-slate-700">
+                      £{ls.totalValue.toLocaleString("en-GB", { maximumFractionDigits: 0 })}
+                    </td>
+                    <td className="text-right px-4 py-4 text-sm font-semibold text-green-700">
+                      £{ls.wonValue.toLocaleString("en-GB", { maximumFractionDigits: 0 })}
+                    </td>
+                    <td className="text-center px-6 py-4">
+                      {ls.conversionRate !== null ? (
+                        <div className="flex flex-col items-center gap-1">
+                          <span className={`text-sm font-bold ${convColour}`}>
+                            {ls.conversionRate.toFixed(0)}%
+                          </span>
+                          <div className="w-16 h-2 rounded-full bg-slate-200 overflow-hidden">
+                            <div
+                              className="h-full rounded-full transition-all"
+                              style={{
+                                width: `${ls.conversionRate}%`,
+                                backgroundColor: ls.conversionRate >= 50 ? "#22c55e" : ls.conversionRate >= 25 ? "#f59e0b" : "#ef4444",
+                              }}
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-400">No outcome yet</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+
+            {/* Totals row */}
+            <tfoot>
+              <tr className="border-t-2 border-slate-300 bg-slate-50 font-semibold text-sm">
+                <td className="px-6 py-4 text-slate-900">All Sources</td>
+                <td className="text-center px-4 py-4 text-slate-900">{totalDeals}</td>
+                <td className="text-center px-4 py-4 text-green-600">{totalWon}</td>
+                <td className="text-center px-4 py-4 text-red-600">{totalLost}</td>
+                <td className="text-center px-4 py-4 text-amber-600">{totalDeals - totalWon - totalLost}</td>
+                <td className="text-right px-4 py-4 text-slate-900">
+                  £{totalValue.toLocaleString("en-GB", { maximumFractionDigits: 0 })}
+                </td>
+                <td className="text-right px-4 py-4 text-green-700">
+                  £{totalWonValue.toLocaleString("en-GB", { maximumFractionDigits: 0 })}
+                </td>
+                <td className="text-center px-6 py-4">
+                  <span className={`font-bold ${overallConversion >= 50 ? "text-green-600" : overallConversion >= 25 ? "text-amber-600" : "text-red-600"}`}>
+                    {overallConversion.toFixed(0)}%
+                  </span>
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// TAB: STUCK DEALS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function StuckDealsTab({ data }: { data: DashboardData }) {
+  const totalStuck = data.stuckDeals.reduce((s, g) => s + g.stuckCount, 0);
+  const totalStuckValue = data.stuckDeals.reduce(
+    (s, g) => s + g.deals.reduce((ds, d) => ds + d.value, 0), 0
+  );
+
+  return (
+    <>
+      {/* Summary */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+        <KpiCard label="Total Stuck" value={totalStuck.toLocaleString()}
+          sub="deals over 7 days in stage"
+          icon={<AlertOctagon className="w-6 h-6" />}
+          borderColour={totalStuck > 0 ? "#ef4444" : "#22c55e"}
+        />
+        <KpiCard label="At-Risk Value"
+          value={`£${totalStuckValue.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`}
+          sub="margin stuck in pipeline"
+          icon={<PoundSterling className="w-6 h-6" />}
+        />
+        {data.stuckDeals.slice(0, 2).map((g) => (
+          <KpiCard key={g.key} label={`Stuck in ${g.key}`}
+            value={g.stuckCount.toLocaleString()}
+            sub={g.stuckCount === 0 ? "All clear" : `${g.stuckCount} over ${g.threshold} days`}
+            icon={<Clock className="w-6 h-6" />}
+            borderColour={g.stuckCount > 0 ? g.colour : undefined}
+          />
+        ))}
+      </div>
+
+      {/* Stuck Groups */}
+      <div className="space-y-6">
+        {data.stuckDeals.map((group) => (
+          <div
+            key={group.key}
+            className="bg-white rounded-xl border border-slate-200 overflow-hidden"
+            style={{ borderLeftWidth: "4px", borderLeftColor: group.colour }}
+          >
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Stuck in {group.key} Stage
+                </h3>
+                <span className="text-xs font-medium text-slate-500">({group.threshold}+ days)</span>
+                {group.stuckCount > 0 && (
+                  <span
+                    className="text-xs font-bold text-white px-2 py-0.5 rounded-full"
+                    style={{ backgroundColor: group.colour }}
+                  >
+                    {group.stuckCount}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {group.deals.length === 0 ? (
+              <div className="px-6 py-5 flex items-center gap-2">
+                <CheckCircle className="w-4 h-4 text-green-500" />
+                <span className="text-sm font-medium text-green-700">
+                  All clear — no deals stuck here over {group.threshold} days
+                </span>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                      <th className="text-left px-6 py-3">Business</th>
+                      <th className="text-left px-4 py-3">Stage</th>
+                      <th className="text-left px-4 py-3">Owner</th>
+                      <th className="text-right px-4 py-3">Margin</th>
+                      <th className="text-center px-6 py-3">Days Stuck</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {group.deals.map((d) => {
+                      const dayColour =
+                        d.daysInStage >= 14 ? "text-red-600 bg-red-50"
+                        : d.daysInStage >= 10 ? "text-amber-600 bg-amber-50"
+                        : "text-amber-600 bg-amber-50";
+
+                      return (
+                        <tr key={d.id} className="border-t border-slate-100 hover:bg-slate-50">
+                          <td className="px-6 py-3">
+                            <p className="text-sm font-semibold text-slate-900">{d.companyName}</p>
+                            <p className="text-xs text-slate-500">{d.title}</p>
+                          </td>
+                          <td className="px-4 py-3 text-sm text-slate-700">{d.stageName}</td>
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-1.5">
+                              <User className="w-3.5 h-3.5 text-slate-400" />
+                              <span className="text-sm text-slate-700">{d.ownerName}</span>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-right text-sm font-semibold text-slate-900">
+                            {d.value > 0
+                              ? `£${d.value.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`
+                              : "—"}
+                          </td>
+                          <td className="px-6 py-3 text-center">
+                            <span className={`inline-flex items-center gap-1 text-sm font-bold px-2.5 py-1 rounded-full ${dayColour}`}>
+                              <Clock className="w-3.5 h-3.5" />
+                              {d.daysInStage}d
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// MAIN DASHBOARD
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const TABS: { id: TabId; label: string; icon: React.ReactNode }[] = [
+  { id: "sales", label: "Sales", icon: <BarChart3 className="w-4 h-4" /> },
+  { id: "marketing", label: "Marketing", icon: <Megaphone className="w-4 h-4" /> },
+  { id: "stuck", label: "Stuck Deals", icon: <AlertOctagon className="w-4 h-4" /> },
+];
 
 export default function Dashboard() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<TabId>("sales");
 
   useEffect(() => {
     fetch("/api/dashboard")
@@ -252,231 +716,41 @@ export default function Dashboard() {
     );
   }
 
-  const maxCount = Math.max(...data.funnelStages.map((s) => s.count), 1);
-
-  // Data completeness RAG colour
-  const compPct = data.dataCompleteness.percentage;
-  const compColour =
-    compPct >= 90 ? "#22c55e" : compPct >= 70 ? "#f59e0b" : "#ef4444";
-
-  // Build deal lists for tooltips
-  const allFunnelDeals = data.funnelStages.flatMap((s) => s.deals);
+  // Count stuck deals for badge
+  const totalStuck = data.stuckDeals.reduce((s, g) => s + g.stuckCount, 0);
 
   return (
     <div>
       <PageHeader title="Sales Dashboard" />
 
       <div className="p-8 max-w-[1400px] mx-auto">
-        {/* ── KPI Row ── */}
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
-          {/* Total Opportunities */}
-          <KpiCard
-            label="Total Opportunities"
-            value={data.totalOpportunities.toLocaleString()}
-            sub={`${data.pipelineCount} pipeline · ${data.onboardingCount} onboarding`}
-            icon={<Target className="w-6 h-6" />}
-          >
-            <h4 className="font-semibold text-indigo-400 mb-2">All Open Opportunities</h4>
-            <p className="text-slate-300">{data.pipelineCount} in pipeline, {data.onboardingCount} in onboarding</p>
-          </KpiCard>
-
-          {/* Pipeline Margin */}
-          <KpiCard
-            label="Pipeline Margin"
-            value={`£${data.pipelineMargin.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`}
-            sub={`${data.pipelineCount} active leads`}
-            icon={<PoundSterling className="w-6 h-6" />}
-          />
-
-          {/* Onboarding Margin */}
-          <KpiCard
-            label="Onboarding Margin"
-            value={`£${data.onboardingMargin.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`}
-            sub={`${data.onboardingCount} moved to onboarding`}
-            icon={<TrendingUp className="w-6 h-6" />}
-          />
-
-          {/* Win Rate */}
-          <KpiCard
-            label="Win Rate"
-            value={`${data.winRate.toFixed(1)}%`}
-            sub={`${data.wonCount} won vs ${data.lostCount} lost`}
-            icon={<Trophy className="w-6 h-6" />}
-          >
-            <h4 className="font-semibold text-indigo-400 mb-2">Win vs Lost</h4>
-            <div className="flex gap-4 mt-2">
-              <div className="flex items-center gap-1.5">
-                <div className="w-3 h-3 rounded-full bg-green-500" />
-                <span>Won: {data.wonCount}</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <div className="w-3 h-3 rounded-full bg-red-500" />
-                <span>Lost: {data.lostCount}</span>
-              </div>
-            </div>
-            {(data.wonCount > 0 || data.lostCount > 0) && (
-              <div className="mt-3 h-3 rounded-full bg-red-500 overflow-hidden flex">
-                <div
-                  className="h-full bg-green-500 transition-all"
-                  style={{
-                    width: `${data.wonCount + data.lostCount > 0 ? (data.wonCount / (data.wonCount + data.lostCount)) * 100 : 0}%`,
-                  }}
-                />
-              </div>
-            )}
-          </KpiCard>
-
-          {/* Avg Deal Margin */}
-          <KpiCard
-            label="Avg Deal Margin"
-            value={`£${data.avgDealMargin.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`}
-            sub={`from ${data.onboardingCount} onboarded`}
-            icon={<BarChart3 className="w-6 h-6" />}
-          />
-
-          {/* Data Completeness */}
-          <KpiCard
-            label="Data Completeness"
-            value={`${compPct}%`}
-            sub={`${data.dataCompleteness.complete} of ${data.dataCompleteness.total} fully complete`}
-            icon={<ShieldCheck className="w-6 h-6" />}
-            borderColour={compColour}
-          >
-            <h4 className="font-semibold mb-3" style={{ color: compColour }}>
-              Data Completeness — {compPct}%
-            </h4>
-            <p className="text-slate-300 mb-3">
-              Checked against 5 criteria on {data.dataCompleteness.total} open deals:
-            </p>
-            <div className="space-y-2">
-              {[
-                { key: "name", label: "Business Name" },
-                { key: "source", label: "Lead Source" },
-                { key: "owner", label: "Deal Owner" },
-                { key: "email", label: "Email Address" },
-                { key: "phone", label: "Phone Number" },
-              ].map((field) => {
-                const missing = data.dataCompleteness.missing[field.key] || 0;
-                const present = data.dataCompleteness.total - missing;
-                const fieldPct =
-                  data.dataCompleteness.total > 0
-                    ? Math.round((present / data.dataCompleteness.total) * 100)
-                    : 0;
-                const fieldColour =
-                  fieldPct >= 90
-                    ? "#22c55e"
-                    : fieldPct >= 70
-                    ? "#f59e0b"
-                    : "#ef4444";
-
-                return (
-                  <div key={field.key} className="flex items-center gap-2">
-                    {missing === 0 ? (
-                      <CheckCircle className="w-3.5 h-3.5 text-green-400 flex-shrink-0" />
-                    ) : missing <= 2 ? (
-                      <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
-                    ) : (
-                      <XCircle className="w-3.5 h-3.5 text-red-400 flex-shrink-0" />
-                    )}
-                    <span className="flex-1">{field.label}</span>
-                    <span style={{ color: fieldColour }} className="font-semibold">
-                      {fieldPct}%
-                    </span>
-                    {missing > 0 && (
-                      <span className="text-slate-500">({missing} missing)</span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </KpiCard>
-        </div>
-
-        {/* ── Pipeline Funnel ── */}
-        <div className="bg-white rounded-xl border border-slate-200 mb-8 overflow-hidden">
-          <div className="px-6 py-5 border-b border-slate-200">
-            <h2 className="text-base font-semibold text-slate-900">
-              Pipeline Funnel
-            </h2>
-          </div>
-          <div className="p-6 space-y-3">
-            {data.funnelStages.map((stage, i) => (
-              <FunnelBar
-                key={stage.id}
-                stage={stage}
-                maxCount={maxCount}
-                colourIndex={i}
-              />
-            ))}
-          </div>
-        </div>
-
-        {/* ── Bottom row: Activities ── */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Upcoming Tasks */}
-          <div className="bg-white rounded-xl border border-slate-200 p-6">
-            <h2 className="text-base font-semibold text-slate-900 mb-4">
-              Upcoming Tasks
-            </h2>
-            <div className="space-y-3">
-              {data.upcomingActivities.length > 0 ? (
-                data.upcomingActivities.slice(0, 5).map((a) => (
-                  <div
-                    key={a.id}
-                    className="flex items-center gap-3 pb-3 border-b border-slate-100 last:border-b-0"
-                  >
-                    <ChevronRight className="w-4 h-4 text-amber-500 flex-shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-slate-900 truncate">
-                        {a.subject}
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        {formatDistanceToNow(new Date(a.dueDate), { addSuffix: true })}
-                      </p>
-                    </div>
-                  </div>
-                ))
-              ) : (
-                <p className="text-sm text-slate-500 text-center py-4">
-                  No upcoming tasks
-                </p>
+        {/* ── Tab Navigation ── */}
+        <div className="flex items-center gap-1 mb-8 border-b border-slate-200">
+          {TABS.map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex items-center gap-2 px-5 py-3 text-sm font-medium border-b-2 transition-colors -mb-px ${
+                activeTab === tab.id
+                  ? "border-indigo-600 text-indigo-600"
+                  : "border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300"
+              }`}
+            >
+              {tab.icon}
+              {tab.label}
+              {tab.id === "stuck" && totalStuck > 0 && (
+                <span className="ml-1 text-xs font-bold text-white bg-red-500 px-1.5 py-0.5 rounded-full min-w-[20px] text-center">
+                  {totalStuck}
+                </span>
               )}
-            </div>
-          </div>
-
-          {/* Recent Activity */}
-          <div className="bg-white rounded-xl border border-slate-200 p-6">
-            <h2 className="text-base font-semibold text-slate-900 mb-4">
-              Recent Activity
-            </h2>
-            <div className="space-y-3">
-              {data.recentActivities.length > 0 ? (
-                data.recentActivities.slice(0, 5).map((a) => (
-                  <div
-                    key={a.id}
-                    className="flex items-center gap-3 pb-3 border-b border-slate-100 last:border-b-0"
-                  >
-                    <Activity className="w-4 h-4 text-indigo-500 flex-shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-slate-900 truncate">
-                        {a.subject}
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        {a.contact
-                          ? `${a.contact.firstName} ${a.contact.lastName}`
-                          : a.company?.name || "General"}
-                      </p>
-                    </div>
-                  </div>
-                ))
-              ) : (
-                <p className="text-sm text-slate-500 text-center py-4">
-                  No recent activities
-                </p>
-              )}
-            </div>
-          </div>
+            </button>
+          ))}
         </div>
+
+        {/* ── Tab Content ── */}
+        {activeTab === "sales" && <SalesTab data={data} />}
+        {activeTab === "marketing" && <MarketingTab data={data} />}
+        {activeTab === "stuck" && <StuckDealsTab data={data} />}
       </div>
     </div>
   );
