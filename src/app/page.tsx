@@ -132,18 +132,18 @@ function KpiCard({
   const [showTooltip, setShowTooltip] = useState(false);
   return (
     <div
-      className="relative bg-white rounded-lg border border-slate-200 p-5 shadow-sm hover:shadow-md transition-shadow cursor-default"
+      className="relative bg-white rounded-lg border border-slate-200 px-4 py-3 shadow-sm hover:shadow-md transition-shadow cursor-default"
       style={borderColour ? { borderColor: borderColour } : undefined}
       onMouseEnter={() => setShowTooltip(true)}
       onMouseLeave={() => setShowTooltip(false)}
     >
-      <div className="flex items-start justify-between">
-        <div>
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">{label}</p>
-          <p className="text-2xl font-bold text-slate-900">{value}</p>
-          <p className="text-xs text-slate-500 mt-1">{sub}</p>
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5 truncate">{label}</p>
+          <p className="text-xl font-bold text-slate-900 leading-tight">{value}</p>
+          <p className="text-[10px] text-slate-500 mt-0.5 truncate">{sub}</p>
         </div>
-        <div className="text-slate-300">{icon}</div>
+        <div className="text-slate-300 flex-shrink-0">{icon}</div>
       </div>
       {showTooltip && children && (
         <div className="absolute left-0 top-full z-50 mt-1 bg-slate-900 text-white rounded-xl shadow-2xl p-4 min-w-[280px] max-w-[380px] max-h-[300px] overflow-y-auto text-xs">
@@ -161,29 +161,29 @@ function FunnelBar({ stage, maxCount, colourIndex }: { stage: FunnelStage; maxCo
 
   return (
     <div
-      className="relative flex items-center gap-4 group"
+      className="relative flex items-center gap-3 group"
       onMouseEnter={() => setShowTooltip(true)}
       onMouseLeave={() => setShowTooltip(false)}
     >
-      <div className="w-48 flex-shrink-0 text-right">
-        <span className="text-sm font-medium text-slate-700">{stage.name}</span>
+      <div className="w-44 flex-shrink-0 text-right">
+        <span className="text-xs font-medium text-slate-700">{stage.name}</span>
       </div>
-      <div className="flex-1 h-9 bg-slate-100 rounded-lg overflow-hidden relative">
+      <div className="flex-1 h-7 bg-slate-100 rounded-md overflow-hidden relative">
         <div
-          className="h-full rounded-lg flex items-center px-3 transition-all duration-300 min-w-[32px]"
+          className="h-full rounded-md flex items-center px-2.5 transition-all duration-300 min-w-[28px]"
           style={{ width: `${Math.max(pct, 4)}%`, backgroundColor: colour }}
         >
-          <span className="text-white text-sm font-bold drop-shadow-sm">{stage.count}</span>
+          <span className="text-white text-xs font-bold drop-shadow-sm">{stage.count}</span>
         </div>
       </div>
-      <div className="w-36 flex-shrink-0 text-sm">
+      <div className="w-32 flex-shrink-0 text-xs">
         <span className="font-semibold text-slate-900">
           £{stage.totalValue.toLocaleString("en-GB", { maximumFractionDigits: 0 })}
         </span>
-        <span className="text-slate-400 ml-1.5">· {stage.count} {stage.count === 1 ? "deal" : "deals"}</span>
+        <span className="text-slate-400 ml-1">· {stage.count} {stage.count === 1 ? "deal" : "deals"}</span>
       </div>
       {showTooltip && (
-        <div className="absolute left-48 top-full z-50 mt-1 ml-4 bg-slate-900 text-white rounded-xl shadow-2xl p-4 min-w-[340px] max-h-[300px] overflow-y-auto text-xs">
+        <div className="absolute left-44 top-full z-50 mt-1 ml-3 bg-slate-900 text-white rounded-xl shadow-2xl p-4 min-w-[340px] max-h-[300px] overflow-y-auto text-xs">
           <h4 className="font-semibold text-sm mb-3" style={{ color: colour }}>
             {stage.name} — {stage.count} {stage.count === 1 ? "deal" : "deals"}
           </h4>
@@ -231,7 +231,7 @@ function SalesTab({ data }: { data: DashboardData }) {
   return (
     <>
       {/* KPI Row */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-5">
         <KpiCard label="Total Opportunities" value={data.totalOpportunities.toLocaleString()}
           sub={`${data.pipelineCount} pipeline · ${data.onboardingCount} onboarding`}
           icon={<Target className="w-6 h-6" />}
@@ -320,11 +320,11 @@ function SalesTab({ data }: { data: DashboardData }) {
       </div>
 
       {/* Pipeline Funnel */}
-      <div className="bg-white rounded-xl border border-slate-200 mb-8 overflow-hidden">
-        <div className="px-6 py-5 border-b border-slate-200">
-          <h2 className="text-base font-semibold text-slate-900">Pipeline Funnel</h2>
+      <div className="bg-white rounded-xl border border-slate-200 mb-6 overflow-hidden">
+        <div className="px-5 py-3 border-b border-slate-200">
+          <h2 className="text-sm font-semibold text-slate-900">Pipeline Funnel</h2>
         </div>
-        <div className="p-6 space-y-3">
+        <div className="px-5 py-3 space-y-1.5">
           {data.funnelStages.map((stage, i) => (
             <FunnelBar key={stage.id} stage={stage} maxCount={maxCount} colourIndex={i} />
           ))}
@@ -385,7 +385,7 @@ function MarketingTab({ data }: { data: DashboardData }) {
   return (
     <>
       {/* Summary KPIs */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
         <KpiCard label="Total Leads" value={totalDeals.toLocaleString()}
           sub={`across ${data.leadSources.length} sources`}
           icon={<Megaphone className="w-6 h-6" />}
@@ -553,7 +553,7 @@ function StuckDealsTab({ data }: { data: DashboardData }) {
   return (
     <>
       {/* Summary */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
         <KpiCard label="Total Stuck" value={totalStuck.toLocaleString()}
           sub="deals over 7 days in stage"
           icon={<AlertOctagon className="w-6 h-6" />}
@@ -721,33 +721,34 @@ export default function Dashboard() {
 
   return (
     <div>
-      <PageHeader title="Sales Dashboard" />
+      <PageHeader
+        title="Sales Dashboard"
+        tabs={
+          <div className="flex items-center gap-1">
+            {TABS.map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex items-center gap-2 px-5 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
+                  activeTab === tab.id
+                    ? "border-indigo-600 text-indigo-600"
+                    : "border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300"
+                }`}
+              >
+                {tab.icon}
+                {tab.label}
+                {tab.id === "stuck" && totalStuck > 0 && (
+                  <span className="ml-1 text-xs font-bold text-white bg-red-500 px-1.5 py-0.5 rounded-full min-w-[20px] text-center">
+                    {totalStuck}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        }
+      />
 
-      <div className="p-8 max-w-[1400px] mx-auto">
-        {/* ── Tab Navigation ── */}
-        <div className="flex items-center gap-1 mb-8 border-b border-slate-200">
-          {TABS.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2 px-5 py-3 text-sm font-medium border-b-2 transition-colors -mb-px ${
-                activeTab === tab.id
-                  ? "border-indigo-600 text-indigo-600"
-                  : "border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300"
-              }`}
-            >
-              {tab.icon}
-              {tab.label}
-              {tab.id === "stuck" && totalStuck > 0 && (
-                <span className="ml-1 text-xs font-bold text-white bg-red-500 px-1.5 py-0.5 rounded-full min-w-[20px] text-center">
-                  {totalStuck}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-
-        {/* ── Tab Content ── */}
+      <div className="p-6 max-w-[1400px] mx-auto">
         {activeTab === "sales" && <SalesTab data={data} />}
         {activeTab === "marketing" && <MarketingTab data={data} />}
         {activeTab === "stuck" && <StuckDealsTab data={data} />}

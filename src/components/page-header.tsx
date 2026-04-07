@@ -4,15 +4,17 @@ interface PageHeaderProps {
   title: string;
   subtitle?: string;
   action?: ReactNode;
+  tabs?: ReactNode;
 }
 
 export default function PageHeader({
   title,
   subtitle,
   action,
+  tabs,
 }: PageHeaderProps) {
   return (
-    <div className="border-b border-slate-200 bg-white">
+    <div className={`bg-white ${tabs ? "" : "border-b border-slate-200"}`}>
       <div className="px-8 py-6">
         <div className="flex items-start justify-between gap-4">
           <div className="flex-1">
@@ -24,6 +26,11 @@ export default function PageHeader({
           {action && <div className="flex-shrink-0">{action}</div>}
         </div>
       </div>
+      {tabs && (
+        <div className="px-8 border-b border-slate-200">
+          {tabs}
+        </div>
+      )}
     </div>
   );
 }
