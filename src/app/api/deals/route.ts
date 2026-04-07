@@ -95,6 +95,14 @@ export async function POST(request: NextRequest) {
               connect: contactIds.map((id: string) => ({ id })),
             }
           : undefined,
+        // Create initial stage history entry when deal is first created
+        stageHistory: {
+          create: {
+            toStageId: stageId,
+            fromStageId: undefined,
+            note: "Deal created",
+          },
+        },
       },
       include: {
         stage: true,

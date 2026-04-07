@@ -102,7 +102,17 @@ export async function PATCH(
   try {
     const { id } = await params;
     const body = await request.json();
-    const { stageId } = body;
+    const { stageId, demoCompleted, note } = body;
+
+    // If only updating demoCompleted (no stage change)
+    if (!stageId && demoCompleted !== undefined) {
+      const deal = await prisma.deal.update({
+        where: { id },
+        data: { demoCompleted },
+        include: { stage: true, company: true, owner: true },
+      });
+      return NextResponse.json(deal);
+    }
 
     if (!stageId) {
       return NextResponse.json(
@@ -111,25 +121,55 @@ export async function PATCH(
       );
     }
 
-    // Check if the stage is a "won" or "lost" stage to auto-set closedAt
+    // Get the current deal to record the "from" stage
+    const currentDeal = await prisma.deal.findUnique({
+      where: { id },
+      select: { stageId: true },
+    });
+
+    if (!currentDeal) {
+      return NextResponse.json({ error: "Deal not found" }, { status: 404 });
+    }
+
+    // Don't create history if stage hasn't actually changed
+    const stageChanged = currentDeal.stageId !== stageId;
+
+    // Check if the target stage is a "won" or "lost" stage to auto-set closedAt
     const stage = await prisma.pipelineStage.findUnique({
       where: { id: stageId },
     });
 
-    const deal = await prisma.deal.update({
-      where: { id },
-      data: {
-        stageId,
-        ...(stage?.isWon || stage?.isLost
-          ? { closedAt: new Date() }
-          : { closedAt: null }),
-      },
-      include: {
-        stage: true,
-        company: true,
-        owner: true,
-      },
-    });
+    // Update the deal and create audit trail in a single transaction
+    const [deal] = await prisma.$transaction([
+      prisma.deal.update({
+        where: { id },
+        data: {
+          stageId,
+          ...(demoCompleted !== undefined && { demoCompleted }),
+          ...(stage?.isWon || stage?.isLost
+            ? { closedAt: new Date() }
+            : { closedAt: null }),
+        },
+        include: {
+          stage: true,
+          company: true,
+          owner: true,
+        },
+      }),
+      // Create stage history record only if stage actually changed
+      ...(stageChanged
+        ? [
+            prisma.dealStageHistory.create({
+              data: {
+                dealId: id,
+                fromStageId: currentDeal.stageId,
+                toStageId: stageId,
+                note: note || null,
+              },
+            }),
+          ]
+        : []),
+    ]);
 
     return NextResponse.json(deal);
   } catch (error) {

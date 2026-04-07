@@ -1,11 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useRouter, useParams } from "next/navigation";
 import PageHeader from "@/components/page-header";
 import Badge from "@/components/badge";
-import { ChevronLeft, Building2, DollarSign, Target, Package, TrendingUp, Globe, Phone, Mail, ExternalLink } from "lucide-react";
-import { format } from "date-fns";
+import {
+  ChevronLeft, Building2, DollarSign, Target, Package, TrendingUp,
+  Globe, Phone, Mail, ExternalLink, Clock, ArrowRight, AlertTriangle,
+  CheckCircle2, XCircle, HelpCircle
+} from "lucide-react";
+import { format, formatDistanceToNow } from "date-fns";
+
+// ─── Types ───────────────────────────────────────────────────────────────────
 
 interface Company {
   id: string;
@@ -36,8 +42,9 @@ interface Deal {
   expectedCloseDate?: string;
   closedAt?: string;
   description?: string;
+  demoCompleted: string;
   stageId: string;
-  stage: { id: string; name: string; isWon: boolean; isLost: boolean; probability: number };
+  stage: { id: string; name: string; isWon: boolean; isLost: boolean; probability: number; order: number };
   company?: Company | null;
   owner: { name: string };
   createdAt: string;
@@ -47,7 +54,20 @@ interface PipelineStage {
   id: string;
   name: string;
   probability: number;
+  order: number;
+  colour: string;
 }
+
+interface StageHistoryEntry {
+  id: string;
+  fromStage: { id: string; name: string; colour: string; order: number } | null;
+  toStage: { id: string; name: string; colour: string; order: number };
+  movedBy: { id: string; name: string } | null;
+  note: string | null;
+  createdAt: string;
+}
+
+// ─── Component ───────────────────────────────────────────────────────────────
 
 export default function DealDetailPage() {
   const router = useRouter();
@@ -56,9 +76,25 @@ export default function DealDetailPage() {
 
   const [deal, setDeal] = useState<Deal | null>(null);
   const [stages, setStages] = useState<PipelineStage[]>([]);
+  const [history, setHistory] = useState<StageHistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [updatingStage, setUpdatingStage] = useState(false);
+
+  // Demo confirmation modal state
+  const [showDemoModal, setShowDemoModal] = useState(false);
+  const [pendingStageId, setPendingStageId] = useState<string | null>(null);
+
+  const fetchHistory = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/deals/${dealId}/history`);
+      if (res.ok) {
+        setHistory(await res.json());
+      }
+    } catch {
+      // History is non-critical — don't block the page
+    }
+  }, [dealId]);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -86,17 +122,40 @@ export default function DealDetailPage() {
     };
 
     fetchData();
-  }, [dealId]);
+    fetchHistory();
+  }, [dealId, fetchHistory]);
 
-  const handleStageChange = async (newStageId: string) => {
+  // Find the "Demo Completed" stage
+  const demoCompletedStage = stages.find(
+    (s) => s.name.toLowerCase().includes("demo completed")
+  );
+
+  const isDealBeforeDemoCompleted = (currentStageId: string): boolean => {
+    if (!demoCompletedStage) return false;
+    const currentStage = stages.find((s) => s.id === currentStageId);
+    if (!currentStage) return false;
+    return currentStage.order < demoCompletedStage.order;
+  };
+
+  const isTargetPastDemoCompleted = (targetStageId: string): boolean => {
+    if (!demoCompletedStage) return false;
+    const targetStage = stages.find((s) => s.id === targetStageId);
+    if (!targetStage) return false;
+    return targetStage.order > demoCompletedStage.order;
+  };
+
+  const executeStageChange = async (newStageId: string, demoStatus?: string, note?: string) => {
     if (!deal) return;
-
     setUpdatingStage(true);
     try {
       const res = await fetch(`/api/deals/${dealId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stageId: newStageId }),
+        body: JSON.stringify({
+          stageId: newStageId,
+          ...(demoStatus && { demoCompleted: demoStatus }),
+          ...(note && { note }),
+        }),
       });
 
       if (!res.ok) throw new Error("Failed to update stage");
@@ -108,16 +167,79 @@ export default function DealDetailPage() {
         ...updatedDeal,
         value: updatedDeal.value ? parseFloat(String(updatedDeal.value)) : undefined,
         stage: newStage
-          ? { id: newStage.id, name: newStage.name, probability: newStage.probability, isWon: false, isLost: false }
+          ? { ...newStage, isWon: updatedDeal.stage?.isWon ?? false, isLost: updatedDeal.stage?.isLost ?? false }
           : deal.stage,
         stageId: newStageId,
+        demoCompleted: updatedDeal.demoCompleted || deal.demoCompleted,
       });
+      // Refresh history after stage change
+      fetchHistory();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update stage");
     } finally {
       setUpdatingStage(false);
     }
   };
+
+  const handleStageChange = async (newStageId: string) => {
+    if (!deal) return;
+
+    // Check if this move skips past "Demo Completed" and demo hasn't been confirmed
+    const skipsPastDemo =
+      isDealBeforeDemoCompleted(deal.stageId) &&
+      isTargetPastDemoCompleted(newStageId) &&
+      deal.demoCompleted === "NOT_SET";
+
+    // Also prompt if moving TO Demo Completed stage
+    const movingToDemoCompleted =
+      demoCompletedStage && newStageId === demoCompletedStage.id &&
+      deal.demoCompleted === "NOT_SET";
+
+    if (skipsPastDemo || movingToDemoCompleted) {
+      setPendingStageId(newStageId);
+      setShowDemoModal(true);
+      return;
+    }
+
+    await executeStageChange(newStageId);
+  };
+
+  const handleDemoResponse = async (response: "YES" | "NO" | "SKIPPED") => {
+    if (!pendingStageId) return;
+    setShowDemoModal(false);
+
+    const noteMap = {
+      YES: "Demo was completed before this stage move",
+      NO: "No demo — customer did not receive a demo",
+      SKIPPED: "Demo skipped — customer progressed without demo",
+    };
+
+    await executeStageChange(pendingStageId, response, noteMap[response]);
+    setPendingStageId(null);
+  };
+
+  // ─── Time in current stage calculation ──────────────────────────────────────
+
+  const getTimeInCurrentStage = (): string => {
+    if (!deal || history.length === 0) {
+      // Fall back to deal creation date
+      if (deal) {
+        return formatDistanceToNow(new Date(deal.createdAt), { addSuffix: false });
+      }
+      return "—";
+    }
+    // Find the most recent history entry that moved TO the current stage
+    const lastMoveToCurrentStage = [...history]
+      .reverse()
+      .find((h) => h.toStage.id === deal.stageId);
+
+    if (lastMoveToCurrentStage) {
+      return formatDistanceToNow(new Date(lastMoveToCurrentStage.createdAt), { addSuffix: false });
+    }
+    return formatDistanceToNow(new Date(deal.createdAt), { addSuffix: false });
+  };
+
+  // ─── Render ─────────────────────────────────────────────────────────────────
 
   if (loading) {
     return (
@@ -149,6 +271,35 @@ export default function DealDetailPage() {
     return "bg-slate-100 text-slate-600";
   };
 
+  const demoStatusBadge = () => {
+    switch (deal.demoCompleted) {
+      case "YES":
+        return (
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700 border border-green-200">
+            <CheckCircle2 className="w-3.5 h-3.5" /> Demo Completed
+          </span>
+        );
+      case "NO":
+        return (
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-red-100 text-red-700 border border-red-200">
+            <XCircle className="w-3.5 h-3.5" /> No Demo
+          </span>
+        );
+      case "SKIPPED":
+        return (
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-700 border border-amber-200">
+            <AlertTriangle className="w-3.5 h-3.5" /> Demo Skipped
+          </span>
+        );
+      default:
+        return (
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-500 border border-slate-200">
+            <HelpCircle className="w-3.5 h-3.5" /> Not Set
+          </span>
+        );
+    }
+  };
+
   const weightedValue = deal.value && deal.stage?.probability
     ? (deal.value * deal.stage.probability) / 100
     : undefined;
@@ -156,6 +307,63 @@ export default function DealDetailPage() {
   return (
     <div>
       <PageHeader title={deal.title} />
+
+      {/* Demo Confirmation Modal */}
+      {showDemoModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <div className="bg-white rounded-xl shadow-2xl p-8 max-w-md w-full mx-4">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center">
+                <AlertTriangle className="w-5 h-5 text-amber-600" />
+              </div>
+              <h3 className="text-lg font-semibold text-slate-900">
+                Has a demo been completed?
+              </h3>
+            </div>
+            <p className="text-sm text-slate-600 mb-6">
+              You&apos;re moving this deal past the &quot;Demo Completed&quot; stage. Please confirm whether a demo took place so we can track conversion data accurately.
+            </p>
+            <div className="space-y-3">
+              <button
+                onClick={() => handleDemoResponse("YES")}
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-lg border-2 border-green-200 bg-green-50 hover:bg-green-100 transition-colors text-left"
+              >
+                <CheckCircle2 className="w-5 h-5 text-green-600 flex-shrink-0" />
+                <div>
+                  <p className="font-medium text-green-800">Yes, demo was completed</p>
+                  <p className="text-xs text-green-600">The customer received a full demo</p>
+                </div>
+              </button>
+              <button
+                onClick={() => handleDemoResponse("NO")}
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-lg border-2 border-red-200 bg-red-50 hover:bg-red-100 transition-colors text-left"
+              >
+                <XCircle className="w-5 h-5 text-red-600 flex-shrink-0" />
+                <div>
+                  <p className="font-medium text-red-800">No demo took place</p>
+                  <p className="text-xs text-red-600">Customer progressed without a demo</p>
+                </div>
+              </button>
+              <button
+                onClick={() => handleDemoResponse("SKIPPED")}
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-lg border-2 border-amber-200 bg-amber-50 hover:bg-amber-100 transition-colors text-left"
+              >
+                <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0" />
+                <div>
+                  <p className="font-medium text-amber-800">Demo was skipped</p>
+                  <p className="text-xs text-amber-600">Customer didn&apos;t need / want a demo</p>
+                </div>
+              </button>
+            </div>
+            <button
+              onClick={() => { setShowDemoModal(false); setPendingStageId(null); }}
+              className="mt-4 w-full text-center text-sm text-slate-500 hover:text-slate-700 py-2"
+            >
+              Cancel — don&apos;t move stage
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="p-8">
         <button
@@ -203,6 +411,15 @@ export default function DealDetailPage() {
                       </p>
                     </div>
                   </div>
+
+                  {/* Demo Status */}
+                  <div className="flex items-start gap-3">
+                    <CheckCircle2 className="w-5 h-5 text-slate-400 mt-0.5 flex-shrink-0" />
+                    <div>
+                      <p className="text-sm text-slate-600 mb-1">Demo Status</p>
+                      {demoStatusBadge()}
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -228,6 +445,15 @@ export default function DealDetailPage() {
                     </select>
                   </div>
 
+                  {/* Time in current stage */}
+                  <div className="flex items-center gap-2 px-3 py-2 bg-slate-50 rounded-lg border border-slate-200">
+                    <Clock className="w-4 h-4 text-amber-500" />
+                    <span className="text-sm text-slate-600">In this stage for</span>
+                    <span className="text-sm font-semibold text-amber-600">
+                      {getTimeInCurrentStage()}
+                    </span>
+                  </div>
+
                   {deal.expectedCloseDate && (
                     <div>
                       <p className="text-sm text-slate-600">Expected Close</p>
@@ -240,7 +466,7 @@ export default function DealDetailPage() {
                   <div>
                     <p className="text-sm text-slate-600">Created</p>
                     <p className="text-base font-medium text-slate-900">
-                      {format(new Date(deal.createdAt), "dd MMMM yyyy")}
+                      {format(new Date(deal.createdAt), "dd MMMM yyyy 'at' HH:mm")}
                     </p>
                   </div>
 
@@ -260,6 +486,101 @@ export default function DealDetailPage() {
                   Description
                 </h3>
                 <p className="text-slate-700">{deal.description}</p>
+              </div>
+            )}
+          </div>
+
+          {/* Stage History / Audit Trail */}
+          <div className="bg-white rounded-lg border border-slate-200 p-8 mb-6">
+            <h3 className="text-lg font-semibold text-slate-900 mb-6 flex items-center gap-2">
+              <Clock className="w-5 h-5 text-slate-400" />
+              Stage History
+            </h3>
+
+            {history.length === 0 ? (
+              <div className="text-center py-8">
+                <Clock className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                <p className="text-slate-500 text-sm">No stage changes recorded yet.</p>
+                <p className="text-slate-400 text-xs mt-1">Stage transitions will be timestamped here automatically.</p>
+              </div>
+            ) : (
+              <div className="relative">
+                {/* Timeline line */}
+                <div className="absolute left-[19px] top-2 bottom-2 w-0.5 bg-slate-200" />
+
+                <div className="space-y-6">
+                  {/* Deal created entry */}
+                  <div className="flex items-start gap-4 relative">
+                    <div className="w-10 h-10 rounded-full bg-indigo-100 border-2 border-indigo-300 flex items-center justify-center flex-shrink-0 z-10">
+                      <div className="w-3 h-3 rounded-full bg-indigo-500" />
+                    </div>
+                    <div className="pt-1.5">
+                      <p className="text-sm font-medium text-slate-900">Deal created</p>
+                      <p className="text-xs text-slate-500">
+                        {format(new Date(deal.createdAt), "dd MMM yyyy 'at' HH:mm:ss")}
+                      </p>
+                    </div>
+                  </div>
+
+                  {history.map((entry, idx) => {
+                    const prevTimestamp = idx === 0
+                      ? new Date(deal.createdAt)
+                      : new Date(history[idx - 1].createdAt);
+                    const currentTimestamp = new Date(entry.createdAt);
+                    const durationMs = currentTimestamp.getTime() - prevTimestamp.getTime();
+                    const durationDays = Math.floor(durationMs / (1000 * 60 * 60 * 24));
+                    const durationHours = Math.floor((durationMs % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+                    const durationMins = Math.floor((durationMs % (1000 * 60 * 60)) / (1000 * 60));
+
+                    let durationStr = "";
+                    if (durationDays > 0) durationStr += `${durationDays}d `;
+                    if (durationHours > 0) durationStr += `${durationHours}h `;
+                    if (durationDays === 0 && durationMins > 0) durationStr += `${durationMins}m`;
+                    if (!durationStr) durationStr = "< 1m";
+
+                    // Colour the duration based on days stuck
+                    let durationColour = "text-green-600"; // green = good
+                    if (durationDays >= 7) durationColour = "text-red-600"; // red = bad, stuck
+                    else if (durationDays >= 3) durationColour = "text-amber-600"; // amber = in progress
+
+                    return (
+                      <div key={entry.id} className="flex items-start gap-4 relative">
+                        <div
+                          className="w-10 h-10 rounded-full border-2 flex items-center justify-center flex-shrink-0 z-10"
+                          style={{
+                            backgroundColor: entry.toStage.colour + "20",
+                            borderColor: entry.toStage.colour,
+                          }}
+                        >
+                          <ArrowRight className="w-4 h-4" style={{ color: entry.toStage.colour }} />
+                        </div>
+                        <div className="flex-1 pt-0.5">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {entry.fromStage && (
+                              <>
+                                <span className="text-sm text-slate-600">{entry.fromStage.name}</span>
+                                <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
+                              </>
+                            )}
+                            <span className="text-sm font-semibold text-slate-900">
+                              {entry.toStage.name}
+                            </span>
+                            <span className={`text-xs font-medium ${durationColour} bg-slate-50 px-2 py-0.5 rounded`}>
+                              {durationStr} in previous stage
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-500 mt-1">
+                            {format(currentTimestamp, "dd MMM yyyy 'at' HH:mm:ss")}
+                            {entry.movedBy && ` · ${entry.movedBy.name}`}
+                          </p>
+                          {entry.note && (
+                            <p className="text-xs text-slate-400 mt-0.5 italic">{entry.note}</p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>

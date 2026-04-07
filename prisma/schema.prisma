@@ -32,6 +32,7 @@ model User {
   deals          Deal[]
   activities     Activity[]
   notes          Note[]
+  stageChanges   DealStageHistory[]
 
   @@map("users")
 }
@@ -205,38 +206,72 @@ model PipelineStage {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  deals       Deal[]
+  deals            Deal[]
+  stageHistoryFrom DealStageHistory[] @relation("StageHistoryFrom")
+  stageHistoryTo   DealStageHistory[] @relation("StageHistoryTo")
 
   @@map("pipeline_stages")
 }
 
 model Deal {
-  id                String    @id @default(uuid())
+  id                String        @id @default(uuid())
   title             String
-  value             Decimal?  @db.Decimal(12, 2)
-  currency          String    @default("GBP")
-  probability       Int?      @default(50)
+  value             Decimal?      @db.Decimal(12, 2)
+  currency          String        @default("GBP")
+  probability       Int?          @default(50)
   expectedCloseDate DateTime?
   closedAt          DateTime?
   description       String?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  demoCompleted     DemoStatus    @default(NOT_SET)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
 
   // Relations
-  stage       PipelineStage @relation(fields: [stageId], references: [id])
-  stageId     String
-  owner       User          @relation(fields: [ownerId], references: [id])
-  ownerId     String
-  company     Company?      @relation(fields: [companyId], references: [id])
-  companyId   String?
-  contacts    Contact[]     @relation("ContactDeals")
-  activities  Activity[]
-  notes       Note[]
+  stage         PipelineStage      @relation(fields: [stageId], references: [id])
+  stageId       String
+  owner         User               @relation(fields: [ownerId], references: [id])
+  ownerId       String
+  company       Company?           @relation(fields: [companyId], references: [id])
+  companyId     String?
+  contacts      Contact[]          @relation("ContactDeals")
+  activities    Activity[]
+  notes         Note[]
+  stageHistory  DealStageHistory[]
 
   @@index([ownerId])
   @@index([stageId])
   @@index([companyId])
   @@map("deals")
+}
+
+enum DemoStatus {
+  NOT_SET
+  YES
+  NO
+  SKIPPED
+}
+
+// ─── Deal Stage Audit Trail ──────────────────────────────────────────────────
+// Every time a deal moves stage, a row is created here with the exact timestamp.
+// This solves the GHL problem of stages not being timestamped.
+
+model DealStageHistory {
+  id          String   @id @default(uuid())
+  deal        Deal     @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  dealId      String
+  fromStage   PipelineStage? @relation("StageHistoryFrom", fields: [fromStageId], references: [id])
+  fromStageId String?
+  toStage     PipelineStage  @relation("StageHistoryTo", fields: [toStageId], references: [id])
+  toStageId   String
+  movedBy     User?    @relation(fields: [movedById], references: [id])
+  movedById   String?
+  note        String?  // Optional note e.g. "Demo completed before moving"
+  createdAt   DateTime @default(now())
+
+  @@index([dealId])
+  @@index([toStageId])
+  @@index([createdAt])
+  @@map("deal_stage_history")
 }
 
 // ─── Activities ───────────────────────────────────────────────────────────────
