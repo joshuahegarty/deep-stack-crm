@@ -60,7 +60,6 @@ interface Contact {
   firstName: string;
   lastName: string;
   email?: string;
-  personalEmail?: string;
   mobile?: string;
   directPhone?: string;
   jobTitle?: string;
@@ -68,14 +67,12 @@ interface Contact {
   linkedIn?: string;
   isDecisionMaker: boolean;
   status: string;
-  source?: string;
   lastContactedAt?: string;
   createdAt: string;
   company?: Company | null;
   deals?: Deal[];
   activities?: ActivityItem[];
   notes?: Note[];
-  ownerId: string;
 }
 
 export default function ContactDetailPage() {
@@ -423,14 +420,6 @@ export default function ContactDetailPage() {
                     </p>
                   </div>
                 )}
-                {contact.personalEmail && (
-                  <div>
-                    <p className="text-xs text-slate-600 mb-1">Personal Email</p>
-                    <p className="text-sm text-slate-900 break-all">
-                      {contact.personalEmail}
-                    </p>
-                  </div>
-                )}
                 {contact.mobile && (
                   <div>
                     <p className="text-xs text-slate-600 mb-1">Mobile</p>
@@ -465,12 +454,6 @@ export default function ContactDetailPage() {
                     <p className="text-sm text-slate-900">
                       {contact.department}
                     </p>
-                  </div>
-                )}
-                {contact.source && (
-                  <div>
-                    <p className="text-xs text-slate-600 mb-1">Lead Source</p>
-                    <p className="text-sm text-slate-900">{contact.source}</p>
                   </div>
                 )}
                 <div>

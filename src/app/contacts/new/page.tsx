@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import PageHeader from "@/components/page-header";
-import { ChevronLeft, X, ExternalLink } from "lucide-react";
+import { ChevronLeft, X, ExternalLink, Building2, Search } from "lucide-react";
 
 interface Company {
   id: string;
@@ -21,13 +21,10 @@ interface FormData {
   isDecisionMaker: boolean;
   companyId: string | null;
   email: string;
-  personalEmail: string;
   mobile: string;
   directPhone: string;
   linkedIn: string;
-  status: "Lead" | "Active" | "Customer" | "Inactive" | "Churned" | "Do Not Contact";
-  source: string;
-  ownerId: string;
+  status: string;
 }
 
 export default function NewContactPage() {
@@ -42,13 +39,10 @@ export default function NewContactPage() {
     isDecisionMaker: false,
     companyId: null,
     email: "",
-    personalEmail: "",
     mobile: "",
     directPhone: "",
     linkedIn: "",
-    status: "Lead",
-    source: "",
-    ownerId: "550e8400-e29b-41d4-a716-446655440000",
+    status: "LEAD",
   });
 
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
@@ -57,41 +51,47 @@ export default function NewContactPage() {
   const [showCompanyDropdown, setShowCompanyDropdown] = useState(false);
   const [searchingCompany, setSearchingCompany] = useState(false);
   const debounceTimer = useRef<NodeJS.Timeout | null>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
 
-  // Pre-fill company if params exist (from query string)
+  // Pre-fill company if query params exist (from "Add Contact" on company page)
   useEffect(() => {
-    const params = new URLSearchParams(typeof window !== "undefined" ? window.location.search : "");
+    const params = new URLSearchParams(
+      typeof window !== "undefined" ? window.location.search : ""
+    );
     const companyId = params.get("companyId");
     const companyName = params.get("companyName");
 
     if (companyId && companyName) {
-      setSelectedCompany({
-        id: companyId,
-        name: companyName,
-      });
+      setSelectedCompany({ id: companyId, name: companyName });
       setFormData((prev) => ({ ...prev, companyId }));
     }
   }, []);
 
-  const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
-  ) => {
-    const { name, type, value } = e.target;
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(e.target as Node)
+      ) {
+        setShowCompanyDropdown(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
-    if (type === "checkbox") {
-      const checked = (e.target as HTMLInputElement).checked;
-      setFormData((prev) => ({ ...prev, [name]: checked }));
-    } else {
-      setFormData((prev) => ({ ...prev, [name]: value }));
-    }
+  const handleChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
+  ) => {
+    const { name, value } = e.target;
+    setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
   const handleCompanySearch = useCallback(async (query: string) => {
     setCompanySearchInput(query);
 
-    if (debounceTimer.current) {
-      clearTimeout(debounceTimer.current);
-    }
+    if (debounceTimer.current) clearTimeout(debounceTimer.current);
 
     if (query.trim().length === 0) {
       setCompanyResults([]);
@@ -102,13 +102,14 @@ export default function NewContactPage() {
     debounceTimer.current = setTimeout(async () => {
       try {
         setSearchingCompany(true);
-        const res = await fetch(`/api/companies/search?q=${encodeURIComponent(query)}`);
-        if (!res.ok) throw new Error("Failed to search companies");
+        const res = await fetch(
+          `/api/companies/search?q=${encodeURIComponent(query)}`
+        );
+        if (!res.ok) throw new Error("Search failed");
         const data = await res.json();
         setCompanyResults(data);
         setShowCompanyDropdown(true);
-      } catch (err) {
-        console.error(err);
+      } catch {
         setCompanyResults([]);
       } finally {
         setSearchingCompany(false);
@@ -127,10 +128,6 @@ export default function NewContactPage() {
   const handleUnlinkCompany = () => {
     setSelectedCompany(null);
     setFormData((prev) => ({ ...prev, companyId: null }));
-  };
-
-  const handleCreateNewCompany = () => {
-    window.open("/companies/new", "_blank");
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -166,12 +163,33 @@ export default function NewContactPage() {
     }
   };
 
+  const getStatusColour = (status: string): string => {
+    switch (status) {
+      case "LEAD":
+        return "bg-amber-500";
+      case "ACTIVE":
+      case "CUSTOMER":
+        return "bg-green-500";
+      case "INACTIVE":
+        return "bg-slate-400";
+      case "CHURNED":
+      case "DO_NOT_CONTACT":
+        return "bg-red-500";
+      default:
+        return "bg-slate-400";
+    }
+  };
+
+  const inputClass =
+    "w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent";
+  const labelClass = "block text-sm font-medium text-slate-700 mb-2";
+
   return (
     <div>
       <PageHeader title="New Contact" />
 
       <div className="p-8">
-        <div className="max-w-2xl">
+        <div className="max-w-3xl">
           <button
             onClick={() => router.back()}
             className="flex items-center gap-2 text-indigo-600 hover:text-indigo-700 mb-6 font-medium"
@@ -180,7 +198,10 @@ export default function NewContactPage() {
             Back
           </button>
 
-          <form onSubmit={handleSubmit} className="bg-white rounded-lg border border-slate-200 p-8">
+          <form
+            onSubmit={handleSubmit}
+            className="bg-white rounded-lg border border-slate-200 p-8"
+          >
             {error && (
               <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg text-red-800">
                 {error}
@@ -195,63 +216,47 @@ export default function NewContactPage() {
 
               <div className="grid grid-cols-2 gap-6 mb-6">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    First Name *
-                  </label>
+                  <label className={labelClass}>First Name *</label>
                   <input
                     type="text"
                     name="firstName"
                     value={formData.firstName}
                     onChange={handleChange}
                     required
-                    className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                    className={inputClass}
                   />
                 </div>
-
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Last Name *
-                  </label>
+                  <label className={labelClass}>Last Name *</label>
                   <input
                     type="text"
                     name="lastName"
                     value={formData.lastName}
                     onChange={handleChange}
                     required
-                    className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                    className={inputClass}
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-6 mb-6">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Job Title
-                  </label>
+                  <label className={labelClass}>Job Title</label>
                   <input
                     type="text"
                     name="jobTitle"
                     value={formData.jobTitle}
                     onChange={handleChange}
-                    className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                    className={inputClass}
                   />
                 </div>
-
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Department
-                  </label>
+                  <label className={labelClass}>Department</label>
                   <select
                     name="department"
                     value={formData.department}
                     onChange={handleChange}
-                    className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent appearance-none bg-white"
-                    style={{
-                      backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236b7280' d='M6 9L1 4h10z'/%3E%3C/svg%3E")`,
-                      backgroundRepeat: "no-repeat",
-                      backgroundPosition: "right 1rem center",
-                      paddingRight: "2.5rem",
-                    }}
+                    className={inputClass}
                   >
                     <option value="">Select department</option>
                     <option value="Leadership">Leadership</option>
@@ -269,71 +274,86 @@ export default function NewContactPage() {
                 </div>
               </div>
 
+              {/* Decision Maker Toggle */}
               <div className="flex items-center gap-3">
-                <input
-                  type="checkbox"
-                  id="isDecisionMaker"
-                  name="isDecisionMaker"
-                  checked={formData.isDecisionMaker}
-                  onChange={handleChange}
-                  className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600 cursor-pointer"
-                />
-                <label htmlFor="isDecisionMaker" className="text-sm font-medium text-slate-700 cursor-pointer">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={formData.isDecisionMaker}
+                  onClick={() =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      isDecisionMaker: !prev.isDecisionMaker,
+                    }))
+                  }
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                    formData.isDecisionMaker ? "bg-indigo-600" : "bg-slate-300"
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                      formData.isDecisionMaker
+                        ? "translate-x-6"
+                        : "translate-x-1"
+                    }`}
+                  />
+                </button>
+                <span className="text-sm font-medium text-slate-700">
                   This person is a key decision maker
-                </label>
+                </span>
               </div>
             </div>
 
-            {/* Section 2: Company - THE KEY LINKING SECTION */}
+            {/* Section 2: Company */}
             <div className="mb-8">
               <h2 className="text-lg font-semibold text-slate-900 mb-6 pb-4 border-b border-slate-200">
                 Company
               </h2>
 
               {selectedCompany ? (
-                <div className="mb-6 p-4 bg-slate-50 border border-slate-300 rounded-lg flex items-center justify-between">
-                  <div>
-                    <p className="font-medium text-slate-900">{selectedCompany.name}</p>
-                    {selectedCompany.industry && (
-                      <p className="text-sm text-slate-600 mt-1">{selectedCompany.industry}</p>
-                    )}
-                    {selectedCompany.city && (
-                      <p className="text-sm text-slate-600">{selectedCompany.city}</p>
-                    )}
+                <div className="flex items-center gap-4 p-4 bg-slate-50 border border-slate-200 rounded-lg">
+                  <div className="w-10 h-10 bg-indigo-100 rounded-lg flex items-center justify-center flex-shrink-0">
+                    <Building2 className="w-5 h-5 text-indigo-600" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-slate-900">
+                      {selectedCompany.name}
+                    </p>
+                    <p className="text-sm text-slate-500">
+                      {[selectedCompany.industry, selectedCompany.city]
+                        .filter(Boolean)
+                        .join(" · ") || "No details"}
+                    </p>
                   </div>
                   <button
                     type="button"
                     onClick={handleUnlinkCompany}
-                    className="p-1.5 hover:bg-slate-200 rounded transition-colors text-slate-600"
+                    className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded transition-colors"
                   >
-                    <X className="w-5 h-5" />
+                    <X className="w-4 h-4" />
                   </button>
                 </div>
               ) : (
-                <div className="mb-6 relative">
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Link to Company
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Search company name..."
-                    value={companySearchInput}
-                    onChange={(e) => handleCompanySearch(e.target.value)}
-                    onFocus={() => {
-                      if (companyResults.length > 0) {
-                        setShowCompanyDropdown(true);
-                      }
-                    }}
-                    className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
-                  />
+                <div className="relative" ref={dropdownRef}>
+                  <div className="relative">
+                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <input
+                      type="text"
+                      placeholder="Search for a company to link..."
+                      value={companySearchInput}
+                      onChange={(e) => handleCompanySearch(e.target.value)}
+                      className="w-full pl-10 pr-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                    />
+                    {searchingCompany && (
+                      <div className="absolute right-4 top-1/2 -translate-y-1/2">
+                        <div className="w-4 h-4 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+                      </div>
+                    )}
+                  </div>
 
                   {showCompanyDropdown && (
-                    <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-300 rounded-lg shadow-lg z-10 max-h-64 overflow-y-auto">
-                      {searchingCompany ? (
-                        <div className="p-4 text-center text-slate-500 text-sm">
-                          Searching...
-                        </div>
-                      ) : companyResults.length > 0 ? (
+                    <div className="absolute z-10 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                      {companyResults.length > 0 ? (
                         companyResults.map((company) => (
                           <button
                             key={company.id}
@@ -341,25 +361,37 @@ export default function NewContactPage() {
                             onClick={() => handleSelectCompany(company)}
                             className="w-full text-left px-4 py-3 hover:bg-slate-50 border-b border-slate-100 last:border-b-0 transition-colors"
                           >
-                            <p className="font-medium text-slate-900">{company.name}</p>
-                            {company.tradingName && company.tradingName !== company.name && (
-                              <p className="text-sm text-slate-500">{company.tradingName}</p>
-                            )}
-                            {company.city && (
-                              <p className="text-sm text-slate-500">{company.city}</p>
-                            )}
+                            <p className="font-medium text-slate-900">
+                              {company.name}
+                            </p>
+                            <p className="text-sm text-slate-500">
+                              {[
+                                company.tradingName &&
+                                  company.tradingName !== company.name
+                                  ? company.tradingName
+                                  : null,
+                                company.industry,
+                                company.city,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </p>
                           </button>
                         ))
                       ) : (
-                        <div className="p-4">
-                          <p className="text-sm text-slate-600 mb-3">No companies found</p>
+                        <div className="px-4 py-6 text-center">
+                          <p className="text-sm text-slate-500 mb-3">
+                            No companies found
+                          </p>
                           <button
                             type="button"
-                            onClick={handleCreateNewCompany}
-                            className="text-sm text-indigo-600 hover:text-indigo-700 font-medium flex items-center gap-1"
+                            onClick={() =>
+                              window.open("/companies/new", "_blank")
+                            }
+                            className="inline-flex items-center gap-1.5 text-sm text-indigo-600 hover:text-indigo-700 font-medium"
                           >
-                            <ExternalLink className="w-4 h-4" />
                             Create new company
+                            <ExternalLink className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       )}
@@ -376,149 +408,85 @@ export default function NewContactPage() {
               </h2>
 
               <div className="mb-6">
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  Work Email
-                </label>
+                <label className={labelClass}>Email</label>
                 <input
                   type="email"
                   name="email"
                   value={formData.email}
                   onChange={handleChange}
-                  className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                  placeholder="work@company.com"
+                  className={inputClass}
                 />
-              </div>
-
-              <div className="mb-6">
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  Personal Email
-                </label>
-                <input
-                  type="email"
-                  name="personalEmail"
-                  value={formData.personalEmail}
-                  onChange={handleChange}
-                  className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
-                />
-                <p className="text-xs text-slate-500 mt-2">Alternative email address</p>
               </div>
 
               <div className="grid grid-cols-2 gap-6 mb-6">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Mobile
-                  </label>
+                  <label className={labelClass}>Mobile</label>
                   <input
                     type="tel"
                     name="mobile"
                     value={formData.mobile}
                     onChange={handleChange}
                     placeholder="+44 7..."
-                    className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                    className={inputClass}
                   />
                 </div>
-
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Direct Phone
-                  </label>
+                  <label className={labelClass}>Direct Phone</label>
                   <input
                     type="tel"
                     name="directPhone"
                     value={formData.directPhone}
                     onChange={handleChange}
                     placeholder="+44 20..."
-                    className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                    className={inputClass}
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  LinkedIn
-                </label>
+                <label className={labelClass}>LinkedIn</label>
                 <input
                   type="url"
                   name="linkedIn"
                   value={formData.linkedIn}
                   onChange={handleChange}
                   placeholder="https://linkedin.com/in/..."
-                  className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                  className={inputClass}
                 />
               </div>
             </div>
 
-            {/* Section 4: CRM Details */}
+            {/* Section 4: Status */}
             <div className="mb-8">
               <h2 className="text-lg font-semibold text-slate-900 mb-6 pb-4 border-b border-slate-200">
-                CRM Details
+                Status
               </h2>
 
-              <div className="grid grid-cols-2 gap-6 mb-6">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Status
-                  </label>
+              <div className="max-w-xs">
+                <label className={labelClass}>Contact Status</label>
+                <div className="relative">
+                  <div
+                    className={`absolute left-4 top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full ${getStatusColour(formData.status)}`}
+                  />
                   <select
                     name="status"
                     value={formData.status}
                     onChange={handleChange}
-                    className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent appearance-none bg-white"
-                    style={{
-                      backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236b7280' d='M6 9L1 4h10z'/%3E%3C/svg%3E")`,
-                      backgroundRepeat: "no-repeat",
-                      backgroundPosition: "right 1rem center",
-                      paddingRight: "2.5rem",
-                    }}
+                    className="w-full pl-9 pr-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent appearance-none bg-white"
                   >
-                    <option value="Lead">Lead (Amber)</option>
-                    <option value="Active">Active (Green)</option>
-                    <option value="Customer">Customer (Green)</option>
-                    <option value="Inactive">Inactive (Grey)</option>
-                    <option value="Churned">Churned (Red)</option>
-                    <option value="Do Not Contact">Do Not Contact (Red)</option>
+                    <option value="LEAD">Lead</option>
+                    <option value="ACTIVE">Active</option>
+                    <option value="CUSTOMER">Customer</option>
+                    <option value="INACTIVE">Inactive</option>
+                    <option value="CHURNED">Churned</option>
+                    <option value="DO_NOT_CONTACT">Do Not Contact</option>
                   </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Lead Source
-                  </label>
-                  <select
-                    name="source"
-                    value={formData.source}
-                    onChange={handleChange}
-                    className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent appearance-none bg-white"
-                    style={{
-                      backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236b7280' d='M6 9L1 4h10z'/%3E%3C/svg%3E")`,
-                      backgroundRepeat: "no-repeat",
-                      backgroundPosition: "right 1rem center",
-                      paddingRight: "2.5rem",
-                    }}
-                  >
-                    <option value="">Select source</option>
-                    <option value="GHL">GHL</option>
-                    <option value="Website">Website</option>
-                    <option value="Referral">Referral</option>
-                    <option value="LinkedIn">LinkedIn</option>
-                    <option value="Cold Outreach">Cold Outreach</option>
-                    <option value="Event">Event</option>
-                    <option value="Partner">Partner</option>
-                    <option value="Other">Other</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  Owner
-                </label>
-                <div className="w-full px-4 py-2.5 border border-slate-300 rounded-lg bg-slate-50 text-slate-600">
-                  Admin User
                 </div>
               </div>
             </div>
 
-            {/* Submit Buttons */}
+            {/* Actions */}
             <div className="flex gap-4 pt-4 border-t border-slate-200">
               <button
                 type="submit"
@@ -530,7 +498,7 @@ export default function NewContactPage() {
               <button
                 type="button"
                 onClick={() => router.back()}
-                className="px-6 py-2.5 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colours font-medium"
+                className="px-6 py-2.5 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors font-medium"
               >
                 Cancel
               </button>

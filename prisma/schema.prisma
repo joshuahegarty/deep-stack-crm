@@ -28,7 +28,6 @@ model User {
   updatedAt      DateTime  @updatedAt
 
   // Relations
-  contacts       Contact[]
   companies      Company[]
   deals          Deal[]
   activities     Activity[]
@@ -44,16 +43,13 @@ model Contact {
   firstName       String
   lastName        String
   email           String?       // Work email
-  personalEmail   String?       // Personal/alternative email
   mobile          String?       // Mobile number
   directPhone     String?       // Direct office line
   jobTitle        String?
   department      String?
   linkedIn        String?
   isDecisionMaker Boolean       @default(false)
-  // CRM fields
   status          ContactStatus @default(LEAD)
-  source          String?       // e.g. "GHL", "Website", "Referral", "LinkedIn"
   lastContactedAt DateTime?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
@@ -61,13 +57,10 @@ model Contact {
   // Relations
   company     Company?  @relation(fields: [companyId], references: [id])
   companyId   String?
-  owner       User      @relation(fields: [ownerId], references: [id])
-  ownerId     String
   deals       Deal[]    @relation("ContactDeals")
   activities  Activity[]
   notes       Note[]
 
-  @@index([ownerId])
   @@index([companyId])
   @@index([email])
   @@index([status])

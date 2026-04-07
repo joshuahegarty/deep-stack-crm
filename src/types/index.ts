@@ -6,7 +6,6 @@ export interface Contact {
   firstName: string;
   lastName: string;
   email?: string;
-  personalEmail?: string;
   mobile?: string;
   directPhone?: string;
   jobTitle?: string;
@@ -14,14 +13,11 @@ export interface Contact {
   linkedIn?: string;
   isDecisionMaker: boolean;
   status: ContactStatus;
-  source?: string;
   lastContactedAt?: string;
   companyId?: string;
-  ownerId: string;
   createdAt: string;
   updatedAt: string;
   company?: Company;
-  owner?: User;
 }
 
 // Company Types

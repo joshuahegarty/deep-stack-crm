@@ -53,9 +53,7 @@ export async function POST(request: NextRequest) {
     const {
       firstName,
       lastName,
-      ownerId,
       email,
-      personalEmail,
       mobile,
       directPhone,
       jobTitle,
@@ -63,13 +61,12 @@ export async function POST(request: NextRequest) {
       linkedIn,
       isDecisionMaker,
       status,
-      source,
       companyId,
     } = body;
 
-    if (!firstName || !lastName || !ownerId) {
+    if (!firstName || !lastName) {
       return NextResponse.json(
-        { error: "Missing required fields: firstName, lastName, ownerId" },
+        { error: "Missing required fields: firstName, lastName" },
         { status: 400 }
       );
     }
@@ -78,9 +75,7 @@ export async function POST(request: NextRequest) {
       data: {
         firstName,
         lastName,
-        ownerId,
         email,
-        personalEmail,
         mobile,
         directPhone,
         jobTitle,
@@ -88,7 +83,6 @@ export async function POST(request: NextRequest) {
         linkedIn,
         isDecisionMaker,
         status,
-        source,
         companyId,
       },
       include: {
