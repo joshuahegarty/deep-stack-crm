@@ -46,6 +46,28 @@ interface ScrapedData {
   addressSnippets: string[];
   companyNumbers: string[];  // Potential Companies House numbers found on page
   vatNumbers: string[];      // VAT numbers found on page
+  brandName: string;         // Best guess at the trading/brand name from the page
+}
+
+/** Extract the brand/trading name from the page — not the SEO page title */
+function extractBrandName($: cheerio.CheerioAPI, title: string): string {
+  // Priority 1: og:site_name (most reliable brand indicator)
+  const ogSiteName = $('meta[property="og:site_name"]').attr("content")?.trim();
+  if (ogSiteName) return ogSiteName;
+
+  // Priority 2: last segment of the page title (common pattern: "SEO keywords | Brand Name")
+  const titleParts = title.split(/[|\-–—]/).map(s => s.trim()).filter(Boolean);
+  if (titleParts.length > 1) {
+    const last = titleParts[titleParts.length - 1];
+    // The last segment is likely the brand if it's short (under 30 chars)
+    if (last.length < 30) return last;
+  }
+
+  // Priority 3: domain name cleaned up (e.g. "moovparcel.co.uk" → "Moov Parcel")
+  // Not perfect but better than an SEO page title
+  if (titleParts.length === 1) return titleParts[0];
+
+  return title;
 }
 
 function scrape(html: string, url: string): ScrapedData {
@@ -188,6 +210,7 @@ function scrape(html: string, url: string): ScrapedData {
     addressSnippets: addressSnippets.slice(0, 3),
     companyNumbers: companyNumbers.slice(0, 3),
     vatNumbers: [...vatNumbers].slice(0, 2),
+    brandName: extractBrandName($, title),
   };
 }
 
@@ -518,6 +541,15 @@ export async function POST(request: NextRequest) {
       enriched.vatNumber = scraped.vatNumbers[0];
       enriched.confidence.vatNumber = "high";
     }
+    // Ensure VAT number has GB prefix
+    if (enriched.vatNumber) {
+      const vatClean = enriched.vatNumber.replace(/\s+/g, "");
+      if (/^\d+$/.test(vatClean)) {
+        enriched.vatNumber = "GB" + vatClean;
+      } else if (/^gb\d+$/i.test(vatClean) && !vatClean.startsWith("GB")) {
+        enriched.vatNumber = "GB" + vatClean.slice(2);
+      }
+    }
 
     // Phase 3: Companies House lookup
     // Prefer direct number lookup (from scraper or AI), fall back to name search
@@ -526,12 +558,12 @@ export async function POST(request: NextRequest) {
 
     if (chData) {
       // The registered name from CH is the legal entity name
-      // If AI found a "trading name" style name, the CH name becomes the official name
       if (chData.registeredName) {
-        if (enriched.name && enriched.name !== chData.registeredName) {
-          // AI found a trading name, CH has the registered name
-          enriched.tradingName = enriched.tradingName || enriched.name;
-          enriched.confidence.tradingName = enriched.confidence.tradingName || enriched.confidence.name || "medium";
+        // Use the clean brand name from the page as the trading name
+        // (not the AI name, which is often an SEO page title)
+        if (scraped.brandName && scraped.brandName !== chData.registeredName) {
+          enriched.tradingName = scraped.brandName;
+          enriched.confidence.tradingName = "high";
         }
         enriched.name = chData.registeredName;
         enriched.confidence.name = "high";
