@@ -130,18 +130,12 @@ export default function DealDetailPage() {
     (s) => s.name.toLowerCase().includes("demo completed")
   );
 
-  const isDealBeforeDemoCompleted = (currentStageId: string): boolean => {
-    if (!demoCompletedStage) return false;
-    const currentStage = stages.find((s) => s.id === currentStageId);
-    if (!currentStage) return false;
-    return currentStage.order < demoCompletedStage.order;
-  };
-
-  const isTargetPastDemoCompleted = (targetStageId: string): boolean => {
+  // Is the target stage at or past "Demo Completed"?
+  const isTargetAtOrPastDemoCompleted = (targetStageId: string): boolean => {
     if (!demoCompletedStage) return false;
     const targetStage = stages.find((s) => s.id === targetStageId);
     if (!targetStage) return false;
-    return targetStage.order > demoCompletedStage.order;
+    return targetStage.order >= demoCompletedStage.order;
   };
 
   const executeStageChange = async (newStageId: string, demoStatus?: string, note?: string) => {
@@ -184,18 +178,14 @@ export default function DealDetailPage() {
   const handleStageChange = async (newStageId: string) => {
     if (!deal) return;
 
-    // Check if this move skips past "Demo Completed" and demo hasn't been confirmed
-    const skipsPastDemo =
-      isDealBeforeDemoCompleted(deal.stageId) &&
-      isTargetPastDemoCompleted(newStageId) &&
-      deal.demoCompleted === "NOT_SET";
+    // If demo status hasn't been set and the target stage is at or past
+    // "Demo Completed", always ask whether a demo happened — regardless
+    // of where the deal is coming from.
+    const needsDemoAnswer =
+      deal.demoCompleted === "NOT_SET" &&
+      isTargetAtOrPastDemoCompleted(newStageId);
 
-    // Also prompt if moving TO Demo Completed stage
-    const movingToDemoCompleted =
-      demoCompletedStage && newStageId === demoCompletedStage.id &&
-      deal.demoCompleted === "NOT_SET";
-
-    if (skipsPastDemo || movingToDemoCompleted) {
+    if (needsDemoAnswer) {
       setPendingStageId(newStageId);
       setShowDemoModal(true);
       return;
@@ -204,17 +194,15 @@ export default function DealDetailPage() {
     await executeStageChange(newStageId);
   };
 
-  const handleDemoResponse = async (response: "YES" | "NO" | "SKIPPED") => {
+  const handleDemoResponse = async (response: "YES" | "NO") => {
     if (!pendingStageId) return;
     setShowDemoModal(false);
 
-    const noteMap = {
-      YES: "Demo was completed before this stage move",
-      NO: "No demo — customer did not receive a demo",
-      SKIPPED: "Demo skipped — customer progressed without demo",
-    };
+    const note = response === "YES"
+      ? "Demo was completed before this stage move"
+      : "No demo — customer progressed without a demo";
 
-    await executeStageChange(pendingStageId, response, noteMap[response]);
+    await executeStageChange(pendingStageId, response, note);
     setPendingStageId(null);
   };
 
@@ -285,12 +273,6 @@ export default function DealDetailPage() {
             <XCircle className="w-3.5 h-3.5" /> No Demo
           </span>
         );
-      case "SKIPPED":
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-700 border border-amber-200">
-            <AlertTriangle className="w-3.5 h-3.5" /> Demo Skipped
-          </span>
-        );
       default:
         return (
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-500 border border-slate-200">
@@ -310,56 +292,35 @@ export default function DealDetailPage() {
 
       {/* Demo Confirmation Modal */}
       {showDemoModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-white rounded-xl shadow-2xl p-8 max-w-md w-full mx-4">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center">
-                <AlertTriangle className="w-5 h-5 text-amber-600" />
-              </div>
-              <h3 className="text-lg font-semibold text-slate-900">
-                Has a demo been completed?
-              </h3>
-            </div>
-            <p className="text-sm text-slate-600 mb-6">
-              You&apos;re moving this deal past the &quot;Demo Completed&quot; stage. Please confirm whether a demo took place so we can track conversion data accurately.
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+          <div className="bg-white rounded-xl shadow-2xl p-6 max-w-sm w-full mx-4">
+            <h3 className="text-base font-semibold text-slate-900 mb-1">
+              Demo Completed?
+            </h3>
+            <p className="text-sm text-slate-500 mb-5">
+              Was a demo completed for this deal?
             </p>
-            <div className="space-y-3">
+            <div className="flex gap-3">
               <button
                 onClick={() => handleDemoResponse("YES")}
-                className="w-full flex items-center gap-3 px-4 py-3 rounded-lg border-2 border-green-200 bg-green-50 hover:bg-green-100 transition-colors text-left"
+                className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-green-600 hover:bg-green-700 text-white text-sm font-medium transition-colors"
               >
-                <CheckCircle2 className="w-5 h-5 text-green-600 flex-shrink-0" />
-                <div>
-                  <p className="font-medium text-green-800">Yes, demo was completed</p>
-                  <p className="text-xs text-green-600">The customer received a full demo</p>
-                </div>
+                <CheckCircle2 className="w-4 h-4" />
+                Yes
               </button>
               <button
                 onClick={() => handleDemoResponse("NO")}
-                className="w-full flex items-center gap-3 px-4 py-3 rounded-lg border-2 border-red-200 bg-red-50 hover:bg-red-100 transition-colors text-left"
+                className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-medium transition-colors"
               >
-                <XCircle className="w-5 h-5 text-red-600 flex-shrink-0" />
-                <div>
-                  <p className="font-medium text-red-800">No demo took place</p>
-                  <p className="text-xs text-red-600">Customer progressed without a demo</p>
-                </div>
-              </button>
-              <button
-                onClick={() => handleDemoResponse("SKIPPED")}
-                className="w-full flex items-center gap-3 px-4 py-3 rounded-lg border-2 border-amber-200 bg-amber-50 hover:bg-amber-100 transition-colors text-left"
-              >
-                <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0" />
-                <div>
-                  <p className="font-medium text-amber-800">Demo was skipped</p>
-                  <p className="text-xs text-amber-600">Customer didn&apos;t need / want a demo</p>
-                </div>
+                <XCircle className="w-4 h-4" />
+                No
               </button>
             </div>
             <button
               onClick={() => { setShowDemoModal(false); setPendingStageId(null); }}
-              className="mt-4 w-full text-center text-sm text-slate-500 hover:text-slate-700 py-2"
+              className="mt-3 w-full text-center text-xs text-slate-400 hover:text-slate-600 py-1"
             >
-              Cancel — don&apos;t move stage
+              Cancel
             </button>
           </div>
         </div>
