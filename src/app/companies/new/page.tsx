@@ -1116,8 +1116,8 @@ export default function NewCompanyPage() {
                 <div className="mt-6">
                   <div className="grid grid-cols-2 gap-6">
                     <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">
-                        Company Registration Number
+                      <label className="block text-sm font-medium text-slate-700 mb-2 flex items-center gap-1.5">
+                        Company Registration Number {enrichDot("registrationNumber")}
                       </label>
                       <input
                         type="text"
@@ -1125,21 +1125,21 @@ export default function NewCompanyPage() {
                         value={formData.registrationNumber}
                         onChange={handleChange}
                         placeholder="Companies House number"
-                        className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                        className={`w-full px-4 py-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent ${enrichedClass("registrationNumber")}`}
                       />
                       <p className="text-xs text-slate-500 mt-2">Companies House number</p>
                     </div>
 
                     <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">
-                        VAT Number
+                      <label className="block text-sm font-medium text-slate-700 mb-2 flex items-center gap-1.5">
+                        VAT Number {enrichDot("vatNumber")}
                       </label>
                       <input
                         type="text"
                         name="vatNumber"
                         value={formData.vatNumber}
                         onChange={handleChange}
-                        className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                        className={`w-full px-4 py-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent ${enrichedClass("vatNumber")}`}
                       />
                     </div>
                   </div>

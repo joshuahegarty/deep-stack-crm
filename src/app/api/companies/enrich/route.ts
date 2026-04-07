@@ -241,6 +241,9 @@ SCHEMA.ORG DATA: ${JSON.stringify(scraped.schemaOrg).slice(0, 2000)}
 
 ECOMMERCE PLATFORM INDICATORS: ${scraped.ecommercePlatformHints.join(", ") || "none detected"}
 
+COMPANY REGISTRATION NUMBERS FOUND ON PAGE: ${scraped.companyNumbers.join(", ") || "none"}
+VAT NUMBERS FOUND ON PAGE: ${scraped.vatNumbers.join(", ") || "none"}
+
 ADDRESS SNIPPETS (text near UK postcodes): ${scraped.addressSnippets.join(" /// ") || "none"}
 
 PAGE BODY TEXT (first 8000 chars):
@@ -505,6 +508,16 @@ export async function POST(request: NextRequest) {
 
     // Phase 2: AI enrichment
     const enriched = await aiEnrich(scraped, url);
+
+    // Fill in scraper-found numbers if AI missed them
+    if (!enriched.registrationNumber && scraped.companyNumbers.length > 0) {
+      enriched.registrationNumber = scraped.companyNumbers[0];
+      enriched.confidence.registrationNumber = "high";
+    }
+    if (!enriched.vatNumber && scraped.vatNumbers.length > 0) {
+      enriched.vatNumber = scraped.vatNumbers[0];
+      enriched.confidence.vatNumber = "high";
+    }
 
     // Phase 3: Companies House lookup
     // Prefer direct number lookup (from scraper or AI), fall back to name search
