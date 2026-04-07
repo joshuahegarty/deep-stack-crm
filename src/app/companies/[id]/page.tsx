@@ -19,6 +19,9 @@ import {
   Truck,
   Tag,
   User,
+  Sparkles,
+  Check,
+  AlertTriangle,
 } from "lucide-react";
 import { format } from "date-fns";
 
@@ -125,6 +128,8 @@ export default function CompanyDetailPage() {
   const [company, setCompany] = useState<Company | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [enriching, setEnriching] = useState(false);
+  const [enrichResult, setEnrichResult] = useState<{ success: boolean; message: string } | null>(null);
 
   useEffect(() => {
     const fetchCompany = async () => {
@@ -142,6 +147,72 @@ export default function CompanyDetailPage() {
 
     fetchCompany();
   }, [companyId]);
+
+  const handleEnrich = async () => {
+    if (!company?.website) return;
+    setEnriching(true);
+    setEnrichResult(null);
+
+    try {
+      // Step 1: fetch enrichment data
+      const enrichRes = await fetch("/api/companies/enrich", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: company.website }),
+      });
+      const enrichJson = await enrichRes.json();
+      if (!enrichRes.ok) throw new Error(enrichJson.error || "Enrichment failed");
+
+      const data = enrichJson.data;
+
+      // Step 2: build a patch of only the fields that are currently empty on the company
+      const patch: Record<string, unknown> = {};
+      const tryPatch = (field: keyof Company, value: unknown) => {
+        if (!value) return;
+        const current = company[field];
+        if (current === null || current === undefined || current === "" ||
+            (Array.isArray(current) && current.length === 0)) {
+          patch[field] = value;
+        }
+      };
+
+      tryPatch("tradingName", data.tradingName);
+      tryPatch("industry", data.industry);
+      tryPatch("description", data.description);
+      tryPatch("mainPhone", data.mainPhone);
+      tryPatch("mainEmail", data.mainEmail);
+      tryPatch("linkedIn", data.linkedIn);
+      tryPatch("addressLine1", data.addressLine1);
+      tryPatch("addressLine2", data.addressLine2);
+      tryPatch("city", data.city);
+      tryPatch("county", data.county);
+      tryPatch("postcode", data.postcode);
+      tryPatch("ecommercePlatforms", data.ecommercePlatforms);
+      tryPatch("currentCouriers", data.currentCouriers);
+
+      if (Object.keys(patch).length === 0) {
+        setEnrichResult({ success: true, message: "All fields already populated — nothing new to add." });
+        return;
+      }
+
+      // Step 3: PATCH the company record
+      const updateRes = await fetch(`/api/companies/${companyId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+
+      if (!updateRes.ok) throw new Error("Failed to update company with enriched data");
+
+      const updated = await updateRes.json();
+      setCompany(updated);
+      setEnrichResult({ success: true, message: `Updated ${Object.keys(patch).length} field${Object.keys(patch).length !== 1 ? "s" : ""} from website.` });
+    } catch (err) {
+      setEnrichResult({ success: false, message: err instanceof Error ? err.message : "Enrichment failed" });
+    } finally {
+      setEnriching(false);
+    }
+  };
 
   const getSizeLabel = (size?: Company["size"]): string => {
     const labels: Record<string, string> = {
@@ -267,13 +338,45 @@ export default function CompanyDetailPage() {
       <PageHeader title={company.name} />
 
       <div className="p-8">
-        <button
-          onClick={() => router.back()}
-          className="flex items-center gap-2 text-indigo-600 hover:text-indigo-700 mb-6 font-medium"
-        >
-          <ChevronLeft className="w-4 h-4" />
-          Back
-        </button>
+        <div className="flex items-center justify-between mb-6">
+          <button
+            onClick={() => router.back()}
+            className="flex items-center gap-2 text-indigo-600 hover:text-indigo-700 font-medium"
+          >
+            <ChevronLeft className="w-4 h-4" />
+            Back
+          </button>
+
+          {company.website && (
+            <button
+              onClick={handleEnrich}
+              disabled={enriching}
+              className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {enriching ? (
+                <>
+                  <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                  </svg>
+                  Enriching...
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-4 h-4" />
+                  Enrich from Website
+                </>
+              )}
+            </button>
+          )}
+        </div>
+
+        {enrichResult && (
+          <div className={`mb-6 p-3 rounded-lg text-sm flex items-center gap-2 ${enrichResult.success ? "bg-green-50 border border-green-200 text-green-700" : "bg-red-50 border border-red-200 text-red-700"}`}>
+            {enrichResult.success ? <Check className="w-4 h-4 flex-shrink-0" /> : <AlertTriangle className="w-4 h-4 flex-shrink-0" />}
+            {enrichResult.message}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Left Column (2/3 width) */}

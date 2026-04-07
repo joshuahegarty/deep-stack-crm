@@ -1,0 +1,336 @@
+import { NextRequest, NextResponse } from "next/server";
+import * as cheerio from "cheerio";
+import Anthropic from "@anthropic-ai/sdk";
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+function normaliseUrl(raw: string): string {
+  let url = raw.trim();
+  if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+  return url;
+}
+
+/** Fetch a page, following redirects, with a short timeout */
+async function fetchPage(url: string): Promise<string> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15_000);
+  try {
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        Accept: "text/html,application/xhtml+xml",
+      },
+      redirect: "follow",
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.text();
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+// ─── Structured scraper (Phase 1 — fast, rule-based) ─────────────────────────
+
+interface ScrapedData {
+  title: string;
+  metaDescription: string;
+  headings: string[];
+  bodyText: string;        // trimmed to ~8000 chars for AI
+  emails: string[];
+  phones: string[];
+  socialLinks: Record<string, string>;
+  schemaOrg: unknown[];
+  ecommercePlatformHints: string[];
+  addressSnippets: string[];
+}
+
+function scrape(html: string, url: string): ScrapedData {
+  const $ = cheerio.load(html);
+
+  // Title & meta
+  const title = $("title").first().text().trim();
+  const metaDescription = $('meta[name="description"]').attr("content")?.trim() || "";
+
+  // Headings (h1–h3)
+  const headings: string[] = [];
+  $("h1, h2, h3").each((_, el) => {
+    const t = $(el).text().trim();
+    if (t) headings.push(t);
+  });
+
+  // Body text — strip scripts/styles, take first ~8000 chars
+  $("script, style, nav, footer, header, noscript, svg, iframe").remove();
+  let bodyText = $("body").text().replace(/\s+/g, " ").trim();
+  bodyText = bodyText.slice(0, 8000);
+
+  // Emails
+  const emailSet = new Set<string>();
+  const emailRegex = /[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/g;
+  const emailMatches = html.match(emailRegex) || [];
+  for (const e of emailMatches) {
+    const lower = e.toLowerCase();
+    if (!lower.includes("example.com") && !lower.includes("wixpress") && !lower.includes("sentry")) {
+      emailSet.add(lower);
+    }
+  }
+
+  // Phones (UK-focused)
+  const phoneSet = new Set<string>();
+  const phoneRegex = /(?:\+44|0)\s*\d[\d\s\-().]{7,15}/g;
+  const phoneMatches = html.match(phoneRegex) || [];
+  for (const p of phoneMatches) {
+    phoneSet.add(p.replace(/\s+/g, " ").trim());
+  }
+
+  // Social links
+  const socialLinks: Record<string, string> = {};
+  $("a[href]").each((_, el) => {
+    const href = $(el).attr("href") || "";
+    if (href.includes("linkedin.com/")) socialLinks.linkedIn = href;
+    if (href.includes("twitter.com/") || href.includes("x.com/")) socialLinks.twitter = href;
+    if (href.includes("facebook.com/")) socialLinks.facebook = href;
+    if (href.includes("instagram.com/")) socialLinks.instagram = href;
+  });
+
+  // Schema.org JSON-LD
+  const schemaOrg: unknown[] = [];
+  $('script[type="application/ld+json"]').each((_, el) => {
+    try {
+      schemaOrg.push(JSON.parse($(el).html() || ""));
+    } catch { /* skip malformed */ }
+  });
+
+  // Ecommerce platform hints
+  const ecommercePlatformHints: string[] = [];
+  const htmlLower = html.toLowerCase();
+  if (htmlLower.includes("shopify") || htmlLower.includes("cdn.shopify.com")) ecommercePlatformHints.push("Shopify");
+  if (htmlLower.includes("woocommerce") || htmlLower.includes("wp-content")) ecommercePlatformHints.push("WooCommerce");
+  if (htmlLower.includes("magento")) ecommercePlatformHints.push("Magento");
+  if (htmlLower.includes("bigcommerce")) ecommercePlatformHints.push("BigCommerce");
+  if (htmlLower.includes("squarespace")) ecommercePlatformHints.push("Squarespace");
+  if (htmlLower.includes("wix.com")) ecommercePlatformHints.push("Wix");
+  if (htmlLower.includes("prestashop")) ecommercePlatformHints.push("PrestaShop");
+
+  // Address snippets — look for UK postcodes near surrounding text
+  const addressSnippets: string[] = [];
+  const postcodeRegex = /[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}/gi;
+  const postcodeMatches = bodyText.match(postcodeRegex) || [];
+  for (const pc of postcodeMatches) {
+    // Grab surrounding context
+    const idx = bodyText.indexOf(pc);
+    const start = Math.max(0, idx - 120);
+    const end = Math.min(bodyText.length, idx + pc.length + 40);
+    addressSnippets.push(bodyText.slice(start, end).trim());
+  }
+
+  return {
+    title,
+    metaDescription,
+    headings: headings.slice(0, 20),
+    bodyText,
+    emails: [...emailSet].slice(0, 5),
+    phones: [...phoneSet].slice(0, 5),
+    socialLinks,
+    schemaOrg,
+    ecommercePlatformHints,
+    addressSnippets: addressSnippets.slice(0, 3),
+  };
+}
+
+// ─── AI enrichment (Phase 2 — Claude API) ────────────────────────────────────
+
+interface EnrichedCompany {
+  name?: string;
+  tradingName?: string;
+  industry?: string;
+  description?: string;
+  mainPhone?: string;
+  mainEmail?: string;
+  website?: string;
+  linkedIn?: string;
+  addressLine1?: string;
+  addressLine2?: string;
+  city?: string;
+  county?: string;
+  postcode?: string;
+  ecommercePlatforms?: string[];
+  currentCouriers?: string[];
+  registrationNumber?: string;
+  vatNumber?: string;
+  size?: string;
+  confidence: Record<string, "high" | "medium" | "low">;
+}
+
+async function aiEnrich(scraped: ScrapedData, url: string): Promise<EnrichedCompany> {
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) {
+    // Fallback: return what the scraper found without AI
+    return buildFallback(scraped, url);
+  }
+
+  const anthropic = new Anthropic({ apiKey });
+
+  const prompt = `You are a data extraction assistant for a UK B2B courier/logistics sales CRM. Analyse the following website data and extract structured company information.
+
+WEBSITE URL: ${url}
+
+PAGE TITLE: ${scraped.title}
+META DESCRIPTION: ${scraped.metaDescription}
+
+HEADINGS: ${scraped.headings.join(" | ")}
+
+EMAILS FOUND: ${scraped.emails.join(", ") || "none"}
+PHONES FOUND: ${scraped.phones.join(", ") || "none"}
+SOCIAL LINKS: ${JSON.stringify(scraped.socialLinks)}
+
+SCHEMA.ORG DATA: ${JSON.stringify(scraped.schemaOrg).slice(0, 2000)}
+
+ECOMMERCE PLATFORM INDICATORS: ${scraped.ecommercePlatformHints.join(", ") || "none detected"}
+
+ADDRESS SNIPPETS (text near UK postcodes): ${scraped.addressSnippets.join(" /// ") || "none"}
+
+PAGE BODY TEXT (first 8000 chars):
+${scraped.bodyText}
+
+---
+
+Extract the following fields. Only include a field if you have reasonable confidence. For ecommercePlatforms, only use values from this list: Shopify, Amazon, eBay, TikTok Shop, WooCommerce, Magento, BigCommerce, Etsy, Wix, Squarespace, PrestaShop, OpenCart, Not On The High Street, Faire, Not Applicable.
+
+For currentCouriers, only use: Royal Mail, DPD, DHL, Hermes / Evri, UPS, FedEx, Yodel, ParcelForce, Amazon Logistics, TNT, DX Delivery, Collect+.
+
+For size, use one of: SOLE_TRADER, MICRO, SMALL, MEDIUM, LARGE, ENTERPRISE (based on any employee count or company size indicators).
+
+For each field you populate, rate your confidence as high, medium, or low.
+
+Respond ONLY with valid JSON matching this exact schema (no markdown, no explanation):
+{
+  "name": "string or null",
+  "tradingName": "string or null",
+  "industry": "string or null",
+  "description": "one-sentence summary of what the company does, or null",
+  "mainPhone": "string or null",
+  "mainEmail": "general/info email, not personal, or null",
+  "linkedIn": "full URL or null",
+  "addressLine1": "string or null",
+  "addressLine2": "string or null",
+  "city": "string or null",
+  "county": "string or null",
+  "postcode": "UK postcode or null",
+  "ecommercePlatforms": ["array of platforms from the allowed list, or empty array"],
+  "currentCouriers": ["array of couriers from the allowed list mentioned on site, or empty array"],
+  "registrationNumber": "Companies House number if found, or null",
+  "vatNumber": "string or null",
+  "size": "enum value or null",
+  "confidence": {
+    "fieldName": "high|medium|low"
+  }
+}`;
+
+  const message = await anthropic.messages.create({
+    model: "claude-sonnet-4-20250514",
+    max_tokens: 1500,
+    messages: [{ role: "user", content: prompt }],
+  });
+
+  // Extract text from response
+  const text = message.content
+    .filter((b): b is Anthropic.TextBlock => b.type === "text")
+    .map((b) => b.text)
+    .join("");
+
+  try {
+    const parsed = JSON.parse(text);
+    // Add the website URL
+    parsed.website = url;
+    // Clean nulls
+    for (const [k, v] of Object.entries(parsed)) {
+      if (v === null || v === "null") delete parsed[k];
+    }
+    return parsed as EnrichedCompany;
+  } catch {
+    console.error("AI response was not valid JSON:", text);
+    return buildFallback(scraped, url);
+  }
+}
+
+function buildFallback(scraped: ScrapedData, url: string): EnrichedCompany {
+  const result: EnrichedCompany = {
+    website: url,
+    confidence: {},
+  };
+  if (scraped.title) {
+    result.name = scraped.title.split(/[|\-–—]/).shift()?.trim();
+    result.confidence.name = "low";
+  }
+  if (scraped.emails.length > 0) {
+    result.mainEmail = scraped.emails[0];
+    result.confidence.mainEmail = "medium";
+  }
+  if (scraped.phones.length > 0) {
+    result.mainPhone = scraped.phones[0];
+    result.confidence.mainPhone = "medium";
+  }
+  if (scraped.socialLinks.linkedIn) {
+    result.linkedIn = scraped.socialLinks.linkedIn;
+    result.confidence.linkedIn = "high";
+  }
+  if (scraped.metaDescription) {
+    result.description = scraped.metaDescription;
+    result.confidence.description = "medium";
+  }
+  if (scraped.ecommercePlatformHints.length > 0) {
+    result.ecommercePlatforms = scraped.ecommercePlatformHints;
+    result.confidence.ecommercePlatforms = "medium";
+  }
+  return result;
+}
+
+// ─── Route handler ───────────────────────────────────────────────────────────
+
+export async function POST(request: NextRequest) {
+  try {
+    const { url: rawUrl } = await request.json();
+
+    if (!rawUrl || typeof rawUrl !== "string") {
+      return NextResponse.json({ error: "URL is required" }, { status: 400 });
+    }
+
+    const url = normaliseUrl(rawUrl);
+
+    // Phase 1: scrape
+    let html: string;
+    try {
+      html = await fetchPage(url);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Unknown error";
+      return NextResponse.json(
+        { error: `Could not fetch website: ${msg}` },
+        { status: 422 }
+      );
+    }
+
+    const scraped = scrape(html, url);
+
+    // Phase 2: AI enrichment
+    const enriched = await aiEnrich(scraped, url);
+
+    return NextResponse.json({
+      success: true,
+      data: enriched,
+      meta: {
+        scrapedEmails: scraped.emails,
+        scrapedPhones: scraped.phones,
+        socialLinks: scraped.socialLinks,
+        ecommerceHints: scraped.ecommercePlatformHints,
+      },
+    });
+  } catch (error) {
+    console.error("Enrichment error:", error);
+    return NextResponse.json(
+      { error: "Enrichment failed unexpectedly" },
+      { status: 500 }
+    );
+  }
+}

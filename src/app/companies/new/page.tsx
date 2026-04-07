@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import PageHeader from "@/components/page-header";
-import { ChevronDown, X, Plus } from "lucide-react";
+import { ChevronDown, X, Plus, Globe, Sparkles, Check, AlertTriangle } from "lucide-react";
 
 type CompanyStatus = "PROSPECT" | "QUALIFIED" | "ACTIVE_CUSTOMER" | "INACTIVE" | "CHURNED" | "DO_NOT_CONTACT";
 type CompanySize = "SOLE_TRADER" | "MICRO" | "SMALL" | "MEDIUM" | "LARGE" | "ENTERPRISE";
@@ -344,6 +344,11 @@ export default function NewCompanyPage() {
   const [error, setError] = useState<string | null>(null);
   const [showRegistration, setShowRegistration] = useState(false);
   const [showShipping, setShowShipping] = useState(false);
+  const [enriching, setEnriching] = useState(false);
+  const [enrichUrl, setEnrichUrl] = useState("");
+  const [enrichedFields, setEnrichedFields] = useState<Set<string>>(new Set());
+  const [enrichError, setEnrichError] = useState<string | null>(null);
+  const [enrichConfidence, setEnrichConfidence] = useState<Record<string, string>>({});
   const [formData, setFormData] = useState<FormData>({
     name: "",
     tradingName: "",
@@ -383,6 +388,92 @@ export default function NewCompanyPage() {
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
+  // ─── Enrichment helpers ─────────────────────────────────────────────────
+  const enrichedClass = (field: string) =>
+    enrichedFields.has(field) ? "border-green-300 bg-green-50" : "border-slate-300";
+
+  const enrichDot = (field: string) =>
+    enrichedFields.has(field) ? <span className="w-2 h-2 bg-green-500 rounded-full" title={`AI enriched (${enrichConfidence[field] || "unknown"} confidence)`} /> : null;
+
+  // ─── AI Enrichment ─────────────────────────────────────────────────────
+  const handleEnrich = async () => {
+    if (!enrichUrl.trim()) return;
+    setEnriching(true);
+    setEnrichError(null);
+    setEnrichedFields(new Set());
+
+    try {
+      const res = await fetch("/api/companies/enrich", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: enrichUrl.trim() }),
+      });
+
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Enrichment failed");
+
+      const data = json.data;
+      const filled = new Set<string>();
+
+      // Map enriched data onto form fields — only fill empty fields
+      setFormData((prev) => {
+        const updated = { ...prev };
+
+        const trySet = (field: keyof FormData, value: unknown) => {
+          if (!value) return;
+          const current = prev[field];
+          // Only fill if the field is currently empty
+          if (
+            (typeof current === "string" && current.trim() === "") ||
+            (Array.isArray(current) && current.length === 0)
+          ) {
+            if (Array.isArray(value)) {
+              (updated as Record<string, unknown>)[field] = value;
+            } else {
+              (updated as Record<string, unknown>)[field] = String(value);
+            }
+            filled.add(field);
+          }
+        };
+
+        trySet("name", data.name);
+        trySet("tradingName", data.tradingName);
+        trySet("industry", data.industry);
+        trySet("description", data.description);
+        trySet("mainPhone", data.mainPhone);
+        trySet("mainEmail", data.mainEmail);
+        trySet("website", data.website);
+        trySet("linkedIn", data.linkedIn);
+        trySet("addressLine1", data.addressLine1);
+        trySet("addressLine2", data.addressLine2);
+        trySet("city", data.city);
+        trySet("county", data.county);
+        trySet("postcode", data.postcode);
+        trySet("registrationNumber", data.registrationNumber);
+        trySet("vatNumber", data.vatNumber);
+        trySet("ecommercePlatforms", data.ecommercePlatforms);
+        trySet("currentCouriers", data.currentCouriers);
+        if (data.size && !prev.size) {
+          updated.size = data.size as CompanySize;
+          filled.add("size");
+        }
+
+        return updated;
+      });
+
+      setEnrichedFields(filled);
+      setEnrichConfidence(data.confidence || {});
+
+      // Auto-expand sections if enrichment filled fields there
+      if (data.registrationNumber || data.vatNumber) setShowRegistration(true);
+      if (data.currentCouriers?.length > 0) setShowShipping(true);
+    } catch (err) {
+      setEnrichError(err instanceof Error ? err.message : "Enrichment failed");
+    } finally {
+      setEnriching(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -412,7 +503,8 @@ export default function NewCompanyPage() {
 
       if (!res.ok) {
         const data = await res.json();
-        throw new Error(data.error || "Failed to create company");
+        const details = [data.error, data.code, data.name, JSON.stringify(data.meta)].filter(Boolean).join(" | ");
+        throw new Error(details || "Failed to create company");
       }
 
       const newCompany = await res.json();
@@ -437,6 +529,69 @@ export default function NewCompanyPage() {
               </div>
             )}
 
+            {/* AI Enrichment Section */}
+            <div className="mb-8 p-6 bg-gradient-to-r from-indigo-50 to-purple-50 border border-indigo-200 rounded-lg">
+              <div className="flex items-center gap-2 mb-3">
+                <Sparkles className="w-5 h-5 text-indigo-600" />
+                <h2 className="text-lg font-semibold text-indigo-900">AI Enrichment</h2>
+              </div>
+              <p className="text-sm text-indigo-700 mb-4">
+                Paste a website URL and let AI auto-populate the company details. Saves you time and ensures data accuracy.
+              </p>
+              <div className="flex gap-3">
+                <div className="flex-1 relative">
+                  <Globe className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                  <input
+                    type="text"
+                    value={enrichUrl}
+                    onChange={(e) => setEnrichUrl(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleEnrich(); } }}
+                    placeholder="e.g. www.example.co.uk"
+                    className="w-full pl-10 pr-4 py-2.5 border border-indigo-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent bg-white"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleEnrich}
+                  disabled={enriching || !enrichUrl.trim()}
+                  className="px-6 py-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                >
+                  {enriching ? (
+                    <>
+                      <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                      </svg>
+                      Enriching...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-4 h-4" />
+                      Enrich
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {enrichError && (
+                <div className="mt-3 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+                  {enrichError}
+                </div>
+              )}
+
+              {enrichedFields.size > 0 && (
+                <div className="mt-3 p-3 bg-green-50 border border-green-200 rounded-lg text-green-700 text-sm flex items-center gap-2">
+                  <Check className="w-4 h-4 flex-shrink-0" />
+                  <span>
+                    Auto-populated {enrichedFields.size} field{enrichedFields.size !== 1 ? "s" : ""}.
+                    Fields marked with <span className="inline-block w-2 h-2 bg-green-500 rounded-full mx-0.5" /> were filled by AI.
+                    Review and adjust before saving.
+                  </span>
+                </div>
+              )}
+            </div>
+
             {/* Section 1: Company Details */}
             <div className="mb-8">
               <h2 className="text-lg font-semibold text-slate-900 mb-6 pb-4 border-b border-slate-200">
@@ -444,8 +599,9 @@ export default function NewCompanyPage() {
               </h2>
 
               <div className="mb-6">
-                <label className="block text-sm font-medium text-slate-700 mb-2">
+                <label className="block text-sm font-medium text-slate-700 mb-2 flex items-center gap-1.5">
                   Company Name *
+                  {enrichedFields.has("name") && <span className="w-2 h-2 bg-green-500 rounded-full" title="AI enriched" />}
                 </label>
                 <input
                   type="text"
@@ -453,14 +609,14 @@ export default function NewCompanyPage() {
                   value={formData.name}
                   onChange={handleChange}
                   required
-                  className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                  className={`w-full px-4 py-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent ${enrichedFields.has("name") ? "border-green-300 bg-green-50" : "border-slate-300"}`}
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-6 mb-6">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Trading Name
+                  <label className="block text-sm font-medium text-slate-700 mb-2 flex items-center gap-1.5">
+                    Trading Name {enrichDot("tradingName")}
                   </label>
                   <input
                     type="text"
@@ -468,14 +624,14 @@ export default function NewCompanyPage() {
                     value={formData.tradingName}
                     onChange={handleChange}
                     placeholder="If different from company name"
-                    className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                    className={`w-full px-4 py-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent ${enrichedClass("tradingName")}`}
                   />
                   <p className="text-xs text-slate-500 mt-2">If the business trades under a different name</p>
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Industry
+                  <label className="block text-sm font-medium text-slate-700 mb-2 flex items-center gap-1.5">
+                    Industry {enrichDot("industry")}
                   </label>
                   <select
                     name="industry"
@@ -588,8 +744,8 @@ export default function NewCompanyPage() {
               </h2>
 
               <div className="mb-6">
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  Website
+                <label className="block text-sm font-medium text-slate-700 mb-2 flex items-center gap-1.5">
+                  Website {enrichDot("website")}
                 </label>
                 <input
                   type="url"
@@ -597,14 +753,14 @@ export default function NewCompanyPage() {
                   value={formData.website}
                   onChange={handleChange}
                   placeholder="https://"
-                  className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                  className={`w-full px-4 py-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent ${enrichedClass("website")}`}
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-6 mb-6">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Main Phone *
+                  <label className="block text-sm font-medium text-slate-700 mb-2 flex items-center gap-1.5">
+                    Main Phone * {enrichDot("mainPhone")}
                   </label>
                   <input
                     type="tel"
@@ -612,13 +768,13 @@ export default function NewCompanyPage() {
                     value={formData.mainPhone}
                     onChange={handleChange}
                     required
-                    className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                    className={`w-full px-4 py-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent ${enrichedClass("mainPhone")}`}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Main Email *
+                  <label className="block text-sm font-medium text-slate-700 mb-2 flex items-center gap-1.5">
+                    Main Email * {enrichDot("mainEmail")}
                   </label>
                   <input
                     type="email"
@@ -626,14 +782,14 @@ export default function NewCompanyPage() {
                     value={formData.mainEmail}
                     onChange={handleChange}
                     required
-                    className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                    className={`w-full px-4 py-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent ${enrichedClass("mainEmail")}`}
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  LinkedIn
+                <label className="block text-sm font-medium text-slate-700 mb-2 flex items-center gap-1.5">
+                  LinkedIn {enrichDot("linkedIn")}
                 </label>
                 <input
                   type="url"
@@ -641,7 +797,7 @@ export default function NewCompanyPage() {
                   value={formData.linkedIn}
                   onChange={handleChange}
                   placeholder="https://linkedin.com/company/..."
-                  className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                  className={`w-full px-4 py-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent ${enrichedClass("linkedIn")}`}
                 />
               </div>
             </div>
@@ -653,8 +809,8 @@ export default function NewCompanyPage() {
               </h2>
 
               <div className="mb-6">
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  Address Line 1 *
+                <label className="block text-sm font-medium text-slate-700 mb-2 flex items-center gap-1.5">
+                  Address Line 1 * {enrichDot("addressLine1")}
                 </label>
                 <input
                   type="text"
@@ -662,27 +818,27 @@ export default function NewCompanyPage() {
                   value={formData.addressLine1}
                   onChange={handleChange}
                   required
-                  className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                  className={`w-full px-4 py-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent ${enrichedClass("addressLine1")}`}
                 />
               </div>
 
               <div className="mb-6">
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  Address Line 2
+                <label className="block text-sm font-medium text-slate-700 mb-2 flex items-center gap-1.5">
+                  Address Line 2 {enrichDot("addressLine2")}
                 </label>
                 <input
                   type="text"
                   name="addressLine2"
                   value={formData.addressLine2}
                   onChange={handleChange}
-                  className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                  className={`w-full px-4 py-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent ${enrichedClass("addressLine2")}`}
                 />
               </div>
 
               <div className="grid grid-cols-3 gap-6 mb-6">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    City *
+                  <label className="block text-sm font-medium text-slate-700 mb-2 flex items-center gap-1.5">
+                    City * {enrichDot("city")}
                   </label>
                   <input
                     type="text"
@@ -690,26 +846,26 @@ export default function NewCompanyPage() {
                     value={formData.city}
                     onChange={handleChange}
                     required
-                    className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                    className={`w-full px-4 py-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent ${enrichedClass("city")}`}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    County
+                  <label className="block text-sm font-medium text-slate-700 mb-2 flex items-center gap-1.5">
+                    County {enrichDot("county")}
                   </label>
                   <input
                     type="text"
                     name="county"
                     value={formData.county}
                     onChange={handleChange}
-                    className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                    className={`w-full px-4 py-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent ${enrichedClass("county")}`}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Postcode *
+                  <label className="block text-sm font-medium text-slate-700 mb-2 flex items-center gap-1.5">
+                    Postcode * {enrichDot("postcode")}
                   </label>
                   <input
                     type="text"
@@ -717,7 +873,7 @@ export default function NewCompanyPage() {
                     value={formData.postcode}
                     onChange={handleChange}
                     required
-                    className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                    className={`w-full px-4 py-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent ${enrichedClass("postcode")}`}
                   />
                 </div>
               </div>
@@ -824,15 +980,15 @@ export default function NewCompanyPage() {
               </div>
 
               <div className="mb-6">
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  Description
+                <label className="block text-sm font-medium text-slate-700 mb-2 flex items-center gap-1.5">
+                  Description {enrichDot("description")}
                 </label>
                 <textarea
                   name="description"
                   value={formData.description}
                   onChange={handleChange}
                   rows={3}
-                  className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                  className={`w-full px-4 py-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent ${enrichedClass("description")}`}
                 />
               </div>
 
