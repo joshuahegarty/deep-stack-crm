@@ -78,10 +78,18 @@ function scrape(html: string, url: string): ScrapedData {
     }
   }
 
-  // Phones (UK-focused)
+  // Phones (UK-focused) — match against visible text only, not raw HTML
+  // This avoids false positives from URLs, image paths, and hex strings
   const phoneSet = new Set<string>();
-  const phoneRegex = /(?:\+44|0)\s*\d[\d\s\-().]{7,15}/g;
-  const phoneMatches = html.match(phoneRegex) || [];
+  const visibleText = $("body").text();
+  // Also extract from tel: links which are reliable
+  $('a[href^="tel:"]').each((_, el) => {
+    const tel = $(el).attr("href")?.replace("tel:", "").trim();
+    if (tel) phoneSet.add(tel.replace(/\s+/g, " ").trim());
+  });
+  // Match UK phone patterns in visible text: landlines (01x/02x/03x), mobiles (07x), +44
+  const phoneRegex = /(?:\+44\s*\(?\d\)?\s*\d{3,4}\s*\d{3,4}|\b0[1-37]\d{2,3}\s*\d{3,4}\s*\d{3,4}\b)/g;
+  const phoneMatches = visibleText.match(phoneRegex) || [];
   for (const p of phoneMatches) {
     phoneSet.add(p.replace(/\s+/g, " ").trim());
   }
