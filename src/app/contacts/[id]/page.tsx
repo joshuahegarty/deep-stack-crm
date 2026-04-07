@@ -11,6 +11,7 @@ import {
   Briefcase,
   Building2,
   Star,
+  UserCheck,
   ExternalLink,
   Globe,
   Activity,
@@ -65,6 +66,7 @@ interface Contact {
   jobTitle?: string;
   department?: string;
   linkedIn?: string;
+  isPrimaryContact: boolean;
   isDecisionMaker: boolean;
   status: string;
   lastContactedAt?: string;
@@ -219,10 +221,16 @@ export default function ContactDetailPage() {
                       {contact.department && ` • ${contact.department}`}
                     </p>
                   )}
-                  <div className="flex items-center gap-3 mt-3">
+                  <div className="flex items-center gap-3 mt-3 flex-wrap">
                     <Badge variant={getStatusVariant(contact.status)}>
                       {contact.status}
                     </Badge>
+                    {contact.isPrimaryContact && (
+                      <span className="inline-flex items-center gap-1 px-3 py-1 bg-indigo-50 text-indigo-700 rounded-full text-sm font-medium">
+                        <UserCheck className="w-4 h-4" />
+                        Primary Contact
+                      </span>
+                    )}
                     {contact.isDecisionMaker && (
                       <span className="inline-flex items-center gap-1 px-3 py-1 bg-yellow-50 text-yellow-700 rounded-full text-sm font-medium">
                         <Star className="w-4 h-4 fill-yellow-500" />

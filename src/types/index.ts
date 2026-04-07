@@ -11,6 +11,7 @@ export interface Contact {
   jobTitle?: string;
   department?: string;
   linkedIn?: string;
+  isPrimaryContact: boolean;
   isDecisionMaker: boolean;
   status: ContactStatus;
   lastContactedAt?: string;
@@ -24,6 +25,23 @@ export interface Contact {
 export type CompanySize = "SOLE_TRADER" | "MICRO" | "SMALL" | "MEDIUM" | "LARGE" | "ENTERPRISE";
 export type CompanyStatus = "PROSPECT" | "QUALIFIED" | "ACTIVE_CUSTOMER" | "INACTIVE" | "CHURNED" | "DO_NOT_CONTACT";
 export type AnnualRevenue = "UNDER_100K" | "FROM_100K_TO_500K" | "FROM_500K_TO_1M" | "FROM_1M_TO_5M" | "FROM_5M_TO_10M" | "FROM_10M_TO_50M" | "OVER_50M";
+export type LeadPriority = "HIGH" | "MEDIUM" | "LOW";
+
+export interface Tag {
+  id: string;
+  name: string;
+  colour: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CompanyTag {
+  id: string;
+  companyId: string;
+  tagId: string;
+  tag: Tag;
+  createdAt: string;
+}
 
 export interface Company {
   id: string;
@@ -45,13 +63,21 @@ export interface Company {
   postcode?: string;
   country?: string;
   status: CompanyStatus;
+  leadPriority?: LeadPriority;
   source?: string;
   description?: string;
+  ecommercePlatforms: string[];
+  currentCouriers: string[];
+  parcelsPerWeek?: number;
+  marginPerShipment?: number;
+  totalWeeklyMargin?: number;
+  competitorPricing?: string;
   ownerId: string;
   createdAt: string;
   updatedAt: string;
   owner?: User;
   contacts?: Contact[];
+  tags?: CompanyTag[];
   _count?: {
     contacts?: number;
     deals?: number;

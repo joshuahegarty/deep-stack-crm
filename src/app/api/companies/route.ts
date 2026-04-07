@@ -21,6 +21,11 @@ export async function GET(request: NextRequest) {
         name: "asc",
       },
       include: {
+        tags: {
+          include: {
+            tag: true,
+          },
+        },
         _count: {
           select: {
             contacts: true,
@@ -63,8 +68,16 @@ export async function POST(request: NextRequest) {
       postcode,
       country,
       status,
+      leadPriority,
       source,
       description,
+      ecommercePlatforms,
+      currentCouriers,
+      parcelsPerWeek,
+      marginPerShipment,
+      totalWeeklyMargin,
+      competitorPricing,
+      tags,
     } = body;
 
     if (!name || !ownerId) {
@@ -95,8 +108,38 @@ export async function POST(request: NextRequest) {
         postcode,
         country,
         status,
+        leadPriority,
         source,
         description,
+        ecommercePlatforms: ecommercePlatforms || [],
+        currentCouriers: currentCouriers || [],
+        parcelsPerWeek: parcelsPerWeek ? parseInt(parcelsPerWeek) : null,
+        marginPerShipment: marginPerShipment ? parseFloat(marginPerShipment) : null,
+        totalWeeklyMargin: totalWeeklyMargin ? parseFloat(totalWeeklyMargin) : null,
+        competitorPricing,
+        ...(tags && tags.length > 0
+          ? {
+              tags: {
+                create: await Promise.all(
+                  (tags as string[]).map(async (tagName: string) => {
+                    const tag = await prisma.tag.upsert({
+                      where: { name: tagName },
+                      update: {},
+                      create: { name: tagName },
+                    });
+                    return { tagId: tag.id };
+                  })
+                ),
+              },
+            }
+          : {}),
+      },
+      include: {
+        tags: {
+          include: {
+            tag: true,
+          },
+        },
       },
     });
 

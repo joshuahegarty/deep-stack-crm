@@ -10,8 +10,10 @@ async function main() {
   await prisma.note.deleteMany();
   await prisma.activity.deleteMany();
   await prisma.deal.deleteMany();
+  await prisma.companyTag.deleteMany();
   await prisma.contact.deleteMany();
   await prisma.company.deleteMany();
+  await prisma.tag.deleteMany();
   await prisma.pipelineStage.deleteMany();
   await prisma.user.deleteMany();
 
@@ -96,6 +98,19 @@ async function main() {
 
   console.log("Created admin user:", adminUser.email);
 
+  // Create tags
+  const tags = await Promise.all([
+    prisma.tag.create({ data: { name: "High Volume", colour: "#ef4444" } }),
+    prisma.tag.create({ data: { name: "Enterprise", colour: "#8b5cf6" } }),
+    prisma.tag.create({ data: { name: "Ecommerce", colour: "#f59e0b" } }),
+    prisma.tag.create({ data: { name: "Multi-Carrier", colour: "#3b82f6" } }),
+    prisma.tag.create({ data: { name: "Priority Account", colour: "#10b981" } }),
+    prisma.tag.create({ data: { name: "At Risk", colour: "#ef4444" } }),
+    prisma.tag.create({ data: { name: "New Business", colour: "#06b6d4" } }),
+  ]);
+
+  console.log("Created tags:", tags.length);
+
   // Create sample companies (UK-based)
   const companies = await Promise.all([
     prisma.company.create({
@@ -106,7 +121,7 @@ async function main() {
         vatNumber: "GB 123 4567 89",
         website: "https://techvision.co.uk",
         linkedIn: "https://linkedin.com/company/techvision",
-        industry: "Software Development",
+        industry: "Technology",
         annualRevenue: "FROM_5M_TO_10M",
         size: "MEDIUM",
         mainPhone: "+44 20 1234 5678",
@@ -118,9 +133,23 @@ async function main() {
         postcode: "SW1A 1AA",
         country: "United Kingdom",
         status: "ACTIVE_CUSTOMER",
+        leadPriority: "HIGH",
         source: "Website",
         description: "Leading software solutions provider",
+        ecommercePlatforms: ["Shopify", "Amazon"],
+        currentCouriers: ["DPD", "Royal Mail"],
+        parcelsPerWeek: 500,
+        marginPerShipment: 2.50,
+        totalWeeklyMargin: 1250.00,
+        competitorPricing: "DHL quoted £3.20 per parcel, Hermes at £2.80",
         ownerId: adminUser.id,
+        tags: {
+          create: [
+            { tagId: tags[0].id },
+            { tagId: tags[2].id },
+            { tagId: tags[4].id },
+          ],
+        },
       },
     }),
     prisma.company.create({
@@ -131,7 +160,7 @@ async function main() {
         vatNumber: "GB 987 6543 21",
         website: "https://globalinnovations.com",
         linkedIn: "https://linkedin.com/company/global-innovations",
-        industry: "Consulting",
+        industry: "Professional Services",
         annualRevenue: "FROM_10M_TO_50M",
         size: "LARGE",
         mainPhone: "+44 161 234 5678",
@@ -142,9 +171,21 @@ async function main() {
         postcode: "M1 1AA",
         country: "United Kingdom",
         status: "ACTIVE_CUSTOMER",
+        leadPriority: "HIGH",
         source: "Referral",
         description: "Business and technology consulting firm",
+        ecommercePlatforms: [],
+        currentCouriers: ["DHL", "UPS"],
+        parcelsPerWeek: 200,
+        marginPerShipment: 3.10,
+        totalWeeklyMargin: 620.00,
         ownerId: adminUser.id,
+        tags: {
+          create: [
+            { tagId: tags[1].id },
+            { tagId: tags[3].id },
+          ],
+        },
       },
     }),
     prisma.company.create({
@@ -155,7 +196,7 @@ async function main() {
         vatNumber: "GB 112 2334 4",
         website: "https://stratpartners.uk",
         linkedIn: "https://linkedin.com/company/strategic-partners",
-        industry: "Business Services",
+        industry: "Retail",
         annualRevenue: "FROM_1M_TO_5M",
         size: "SMALL",
         mainPhone: "+44 121 234 5678",
@@ -166,9 +207,22 @@ async function main() {
         postcode: "B1 1AA",
         country: "United Kingdom",
         status: "PROSPECT",
+        leadPriority: "MEDIUM",
         source: "Cold Outreach",
         description: "Enterprise solutions and services",
+        ecommercePlatforms: ["Shopify", "eBay", "Etsy"],
+        currentCouriers: ["Royal Mail", "Hermes / Evri"],
+        parcelsPerWeek: 150,
+        marginPerShipment: 1.80,
+        totalWeeklyMargin: 270.00,
+        competitorPricing: "Current provider charging £2.50 per parcel, looking for better rates",
         ownerId: adminUser.id,
+        tags: {
+          create: [
+            { tagId: tags[2].id },
+            { tagId: tags[6].id },
+          ],
+        },
       },
     }),
     prisma.company.create({
@@ -179,7 +233,7 @@ async function main() {
         vatNumber: "GB 556 6778 8",
         website: "https://digitalfuture.co.uk",
         linkedIn: "https://linkedin.com/company/digital-future",
-        industry: "Digital Marketing",
+        industry: "Ecommerce",
         annualRevenue: "FROM_500K_TO_1M",
         size: "SMALL",
         mainPhone: "+44 117 234 5678",
@@ -190,9 +244,20 @@ async function main() {
         postcode: "BS1 1AA",
         country: "United Kingdom",
         status: "QUALIFIED",
+        leadPriority: "LOW",
         source: "LinkedIn",
         description: "Digital marketing and advertising services",
+        ecommercePlatforms: ["WooCommerce", "TikTok Shop"],
+        currentCouriers: ["Yodel"],
+        parcelsPerWeek: 50,
+        marginPerShipment: 1.20,
+        totalWeeklyMargin: 60.00,
         ownerId: adminUser.id,
+        tags: {
+          create: [
+            { tagId: tags[2].id },
+          ],
+        },
       },
     }),
     prisma.company.create({
@@ -203,7 +268,7 @@ async function main() {
         vatNumber: "GB 998 8776 6",
         website: "https://enterprisecloud.co.uk",
         linkedIn: "https://linkedin.com/company/enterprise-cloud",
-        industry: "Cloud Services",
+        industry: "Technology",
         annualRevenue: "FROM_5M_TO_10M",
         size: "MEDIUM",
         mainPhone: "+44 131 234 5678",
@@ -214,9 +279,24 @@ async function main() {
         postcode: "EH1 1AA",
         country: "United Kingdom",
         status: "ACTIVE_CUSTOMER",
+        leadPriority: "MEDIUM",
         source: "GHL",
         description: "Cloud infrastructure and hosting provider",
+        ecommercePlatforms: ["Amazon", "Shopify", "BigCommerce"],
+        currentCouriers: ["DPD", "FedEx", "ParcelForce"],
+        parcelsPerWeek: 1200,
+        marginPerShipment: 1.95,
+        totalWeeklyMargin: 2340.00,
+        competitorPricing: "DHL Express: £4.50/parcel, TNT: £3.80/parcel",
         ownerId: adminUser.id,
+        tags: {
+          create: [
+            { tagId: tags[0].id },
+            { tagId: tags[1].id },
+            { tagId: tags[3].id },
+            { tagId: tags[4].id },
+          ],
+        },
       },
     }),
   ]);
@@ -235,6 +315,7 @@ async function main() {
         jobTitle: "Chief Technology Officer",
         department: "Technology",
         linkedIn: "https://linkedin.com/in/johnsmith",
+        isPrimaryContact: true,
         isDecisionMaker: true,
         status: "CUSTOMER",
         companyId: companies[0].id,
@@ -265,6 +346,7 @@ async function main() {
         jobTitle: "Managing Director",
         department: "Leadership",
         linkedIn: "https://linkedin.com/in/michaelbrown",
+        isPrimaryContact: true,
         isDecisionMaker: true,
         status: "CUSTOMER",
         companyId: companies[1].id,
@@ -280,6 +362,7 @@ async function main() {
         jobTitle: "Business Development Manager",
         department: "Sales",
         linkedIn: "https://linkedin.com/in/emilydavis",
+        isPrimaryContact: true,
         isDecisionMaker: true,
         status: "LEAD",
         companyId: companies[2].id,
@@ -310,6 +393,7 @@ async function main() {
         jobTitle: "Head of Operations",
         department: "Operations",
         linkedIn: "https://linkedin.com/in/jennifermartinez",
+        isPrimaryContact: true,
         isDecisionMaker: true,
         status: "CUSTOMER",
         companyId: companies[4].id,

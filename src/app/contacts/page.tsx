@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import PageHeader from "@/components/page-header";
-import { Plus, Search, User, Star } from "lucide-react";
+import { Plus, Search, User, Star, UserCheck } from "lucide-react";
 import { format } from "date-fns";
 
 interface Contact {
@@ -15,6 +15,7 @@ interface Contact {
   directPhone?: string;
   jobTitle?: string;
   department?: string;
+  isPrimaryContact?: boolean;
   isDecisionMaker?: boolean;
   status: string;
   company?: { id: string; name: string } | null;
@@ -176,7 +177,10 @@ export default function ContactsPage() {
                   <th className="text-left px-6 py-3 text-sm font-medium text-slate-700">
                     Status
                   </th>
-                  <th className="text-center px-4 py-3 text-sm font-medium text-slate-700 w-12">
+                  <th className="text-center px-4 py-3 text-sm font-medium text-slate-700 w-12" title="Primary Contact">
+                    <UserCheck className="w-4 h-4 mx-auto text-slate-400" />
+                  </th>
+                  <th className="text-center px-4 py-3 text-sm font-medium text-slate-700 w-12" title="Decision Maker">
                     <Star className="w-4 h-4 mx-auto text-slate-400" />
                   </th>
                   <th className="text-left px-6 py-3 text-sm font-medium text-slate-700">
@@ -262,6 +266,13 @@ export default function ContactsPage() {
                       >
                         {getStatusLabel(contact.status)}
                       </span>
+                    </td>
+
+                    {/* Primary Contact */}
+                    <td className="px-4 py-4 text-center">
+                      {contact.isPrimaryContact && (
+                        <UserCheck className="w-4 h-4 text-indigo-500 mx-auto" />
+                      )}
                     </td>
 
                     {/* Decision Maker */}

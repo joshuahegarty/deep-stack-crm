@@ -1,13 +1,48 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import PageHeader from "@/components/page-header";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, X, Plus } from "lucide-react";
 
 type CompanyStatus = "PROSPECT" | "QUALIFIED" | "ACTIVE_CUSTOMER" | "INACTIVE" | "CHURNED" | "DO_NOT_CONTACT";
 type CompanySize = "SOLE_TRADER" | "MICRO" | "SMALL" | "MEDIUM" | "LARGE" | "ENTERPRISE";
 type AnnualRevenue = "UNDER_100K" | "FROM_100K_TO_500K" | "FROM_500K_TO_1M" | "FROM_1M_TO_5M" | "FROM_5M_TO_10M" | "FROM_10M_TO_50M" | "OVER_50M";
+type LeadPriority = "HIGH" | "MEDIUM" | "LOW" | "";
+
+const ECOMMERCE_PLATFORMS = [
+  "Shopify",
+  "Amazon",
+  "eBay",
+  "TikTok Shop",
+  "WooCommerce",
+  "Magento",
+  "BigCommerce",
+  "Etsy",
+  "Wix",
+  "Squarespace",
+  "PrestaShop",
+  "OpenCart",
+  "Not On The High Street",
+  "Faire",
+  "Other",
+];
+
+const COURIER_OPTIONS = [
+  "Royal Mail",
+  "DPD",
+  "DHL",
+  "Hermes / Evri",
+  "UPS",
+  "FedEx",
+  "Yodel",
+  "ParcelForce",
+  "Amazon Logistics",
+  "TNT",
+  "DX Delivery",
+  "Collect+",
+  "Other",
+];
 
 interface FormData {
   name: string;
@@ -26,18 +61,288 @@ interface FormData {
   postcode: string;
   country: string;
   status: CompanyStatus;
+  leadPriority: LeadPriority;
   source: string;
   ownerId: string;
   description: string;
   registrationNumber: string;
   vatNumber: string;
+  ecommercePlatforms: string[];
+  currentCouriers: string[];
+  parcelsPerWeek: string;
+  marginPerShipment: string;
+  totalWeeklyMargin: string;
+  competitorPricing: string;
+  tags: string[];
 }
+
+// ─── Multi-Select Dropdown Component ──────────────────────────────────────────
+
+function MultiSelect({
+  label,
+  options,
+  selected,
+  onChange,
+  placeholder = "Select options...",
+}: {
+  label: string;
+  options: string[];
+  selected: string[];
+  onChange: (selected: string[]) => void;
+  placeholder?: string;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (ref.current && !ref.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const toggleOption = (option: string) => {
+    if (selected.includes(option)) {
+      onChange(selected.filter((s) => s !== option));
+    } else {
+      onChange([...selected, option]);
+    }
+  };
+
+  const removeOption = (option: string) => {
+    onChange(selected.filter((s) => s !== option));
+  };
+
+  return (
+    <div>
+      <label className="block text-sm font-medium text-slate-700 mb-2">
+        {label}
+      </label>
+      <div ref={ref} className="relative">
+        <button
+          type="button"
+          onClick={() => setIsOpen(!isOpen)}
+          className="w-full min-h-[42px] px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent bg-white text-left flex items-center justify-between gap-2"
+        >
+          <div className="flex-1 flex flex-wrap gap-1.5">
+            {selected.length === 0 ? (
+              <span className="text-slate-400">{placeholder}</span>
+            ) : (
+              selected.map((item) => (
+                <span
+                  key={item}
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-indigo-50 text-indigo-700 rounded-full text-sm font-medium"
+                >
+                  {item}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      removeOption(item);
+                    }}
+                    className="hover:text-indigo-900"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              ))
+            )}
+          </div>
+          <ChevronDown
+            className={`w-4 h-4 text-slate-400 flex-shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`}
+          />
+        </button>
+
+        {isOpen && (
+          <div className="absolute z-10 mt-1 w-full bg-white border border-slate-200 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+            {options.map((option) => (
+              <button
+                key={option}
+                type="button"
+                onClick={() => toggleOption(option)}
+                className={`w-full text-left px-4 py-2.5 text-sm hover:bg-slate-50 flex items-center gap-3 ${
+                  selected.includes(option) ? "bg-indigo-50 text-indigo-700" : "text-slate-700"
+                }`}
+              >
+                <span
+                  className={`w-4 h-4 rounded border flex-shrink-0 flex items-center justify-center ${
+                    selected.includes(option)
+                      ? "bg-indigo-600 border-indigo-600 text-white"
+                      : "border-slate-300"
+                  }`}
+                >
+                  {selected.includes(option) && (
+                    <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                    </svg>
+                  )}
+                </span>
+                {option}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── Tag Input Component ──────────────────────────────────────────────────────
+
+function TagInput({
+  tags,
+  onChange,
+}: {
+  tags: string[];
+  onChange: (tags: string[]) => void;
+}) {
+  const [input, setInput] = useState("");
+  const [suggestions, setSuggestions] = useState<Array<{ id: string; name: string }>>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (ref.current && !ref.current.contains(event.target as Node)) {
+        setShowSuggestions(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const fetchSuggestions = useCallback(async (query: string) => {
+    if (query.length < 1) {
+      setSuggestions([]);
+      return;
+    }
+    try {
+      const res = await fetch(`/api/tags?q=${encodeURIComponent(query)}`);
+      if (res.ok) {
+        const data = await res.json();
+        setSuggestions(data.filter((t: { name: string }) => !tags.includes(t.name)));
+      }
+    } catch {
+      // Ignore errors
+    }
+  }, [tags]);
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    setInput(value);
+    setShowSuggestions(true);
+    fetchSuggestions(value);
+  };
+
+  const addTag = (tagName: string) => {
+    const trimmed = tagName.trim();
+    if (trimmed && !tags.includes(trimmed)) {
+      onChange([...tags, trimmed]);
+    }
+    setInput("");
+    setShowSuggestions(false);
+  };
+
+  const removeTag = (tagName: string) => {
+    onChange(tags.filter((t) => t !== tagName));
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter" || e.key === ",") {
+      e.preventDefault();
+      if (input.trim()) {
+        addTag(input);
+      }
+    }
+    if (e.key === "Backspace" && input === "" && tags.length > 0) {
+      removeTag(tags[tags.length - 1]);
+    }
+  };
+
+  return (
+    <div>
+      <label className="block text-sm font-medium text-slate-700 mb-2">
+        Tags
+      </label>
+      <div ref={ref} className="relative">
+        <div className="w-full min-h-[42px] px-3 py-2 border border-slate-300 rounded-lg focus-within:ring-2 focus-within:ring-indigo-600 focus-within:border-transparent bg-white flex flex-wrap items-center gap-1.5">
+          {tags.map((tag) => (
+            <span
+              key={tag}
+              className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-indigo-50 text-indigo-700 rounded-full text-sm font-medium"
+            >
+              {tag}
+              <button
+                type="button"
+                onClick={() => removeTag(tag)}
+                className="hover:text-indigo-900"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </span>
+          ))}
+          <input
+            type="text"
+            value={input}
+            onChange={handleInputChange}
+            onKeyDown={handleKeyDown}
+            placeholder={tags.length === 0 ? "Type to add tags..." : ""}
+            className="flex-1 min-w-[120px] outline-none text-sm py-0.5"
+          />
+        </div>
+
+        {showSuggestions && suggestions.length > 0 && (
+          <div className="absolute z-10 mt-1 w-full bg-white border border-slate-200 rounded-lg shadow-lg max-h-40 overflow-y-auto">
+            {suggestions.map((suggestion) => (
+              <button
+                key={suggestion.id}
+                type="button"
+                onClick={() => addTag(suggestion.name)}
+                className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
+              >
+                {suggestion.name}
+              </button>
+            ))}
+          </div>
+        )}
+        {showSuggestions && input.trim() && !suggestions.find((s) => s.name.toLowerCase() === input.trim().toLowerCase()) && (
+          <div className="absolute z-10 mt-1 w-full bg-white border border-slate-200 rounded-lg shadow-lg">
+            <button
+              type="button"
+              onClick={() => addTag(input)}
+              className="w-full text-left px-4 py-2 text-sm text-indigo-600 hover:bg-slate-50 flex items-center gap-2"
+            >
+              <Plus className="w-3 h-3" />
+              Create &quot;{input.trim()}&quot;
+            </button>
+          </div>
+        )}
+      </div>
+      <p className="text-xs text-slate-500 mt-1.5">Press Enter or comma to add a tag</p>
+    </div>
+  );
+}
+
+// ─── Shared Styles ────────────────────────────────────────────────────────────
+
+const selectStyle = {
+  backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236b7280' d='M6 9L1 4h10z'/%3E%3C/svg%3E")`,
+  backgroundRepeat: "no-repeat" as const,
+  backgroundPosition: "right 1rem center",
+  paddingRight: "2.5rem",
+};
+
+// ─── Main Form ────────────────────────────────────────────────────────────────
 
 export default function NewCompanyPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showRegistration, setShowRegistration] = useState(false);
+  const [showShipping, setShowShipping] = useState(false);
   const [formData, setFormData] = useState<FormData>({
     name: "",
     tradingName: "",
@@ -55,11 +360,19 @@ export default function NewCompanyPage() {
     postcode: "",
     country: "United Kingdom",
     status: "PROSPECT",
+    leadPriority: "",
     source: "",
     ownerId: "550e8400-e29b-41d4-a716-446655440000",
     description: "",
     registrationNumber: "",
     vatNumber: "",
+    ecommercePlatforms: [],
+    currentCouriers: [],
+    parcelsPerWeek: "",
+    marginPerShipment: "",
+    totalWeeklyMargin: "",
+    competitorPricing: "",
+    tags: [],
   });
 
   const handleChange = (
@@ -75,10 +388,18 @@ export default function NewCompanyPage() {
     setError(null);
 
     try {
+      const payload = {
+        ...formData,
+        leadPriority: formData.leadPriority || undefined,
+        parcelsPerWeek: formData.parcelsPerWeek || undefined,
+        marginPerShipment: formData.marginPerShipment || undefined,
+        totalWeeklyMargin: formData.totalWeeklyMargin || undefined,
+      };
+
       const res = await fetch("/api/companies", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify(payload),
       });
 
       if (!res.ok) {
@@ -92,23 +413,6 @@ export default function NewCompanyPage() {
       setError(err instanceof Error ? err.message : "An error occurred");
     } finally {
       setLoading(false);
-    }
-  };
-
-  const getStatusColour = (status: CompanyStatus): string => {
-    switch (status) {
-      case "PROSPECT":
-      case "QUALIFIED":
-        return "bg-amber-500";
-      case "ACTIVE_CUSTOMER":
-        return "bg-green-500";
-      case "INACTIVE":
-        return "bg-slate-400";
-      case "CHURNED":
-      case "DO_NOT_CONTACT":
-        return "bg-red-500";
-      default:
-        return "bg-slate-400";
     }
   };
 
@@ -170,7 +474,7 @@ export default function NewCompanyPage() {
                     value={formData.industry}
                     onChange={handleChange}
                     className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent appearance-none bg-white"
-                    style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236b7280' d='M6 9L1 4h10z'/%3E%3C/svg%3E")`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 1rem center', paddingRight: '2.5rem' }}
+                    style={selectStyle}
                   >
                     <option value="">Select industry</option>
                     <option value="Technology">Technology</option>
@@ -178,6 +482,7 @@ export default function NewCompanyPage() {
                     <option value="Healthcare">Healthcare</option>
                     <option value="Manufacturing">Manufacturing</option>
                     <option value="Retail">Retail</option>
+                    <option value="Ecommerce">Ecommerce</option>
                     <option value="Professional Services">Professional Services</option>
                     <option value="Construction">Construction</option>
                     <option value="Education">Education</option>
@@ -204,7 +509,7 @@ export default function NewCompanyPage() {
                     value={formData.size}
                     onChange={handleChange}
                     className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent appearance-none bg-white"
-                    style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236b7280' d='M6 9L1 4h10z'/%3E%3C/svg%3E")`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 1rem center', paddingRight: '2.5rem' }}
+                    style={selectStyle}
                   >
                     <option value="SOLE_TRADER">Sole Trader (1)</option>
                     <option value="MICRO">Micro (2-9)</option>
@@ -224,7 +529,7 @@ export default function NewCompanyPage() {
                     value={formData.annualRevenue}
                     onChange={handleChange}
                     className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent appearance-none bg-white"
-                    style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236b7280' d='M6 9L1 4h10z'/%3E%3C/svg%3E")`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 1rem center', paddingRight: '2.5rem' }}
+                    style={selectStyle}
                   >
                     <option value="UNDER_100K">Under £100k</option>
                     <option value="FROM_100K_TO_500K">£100k-£500k</option>
@@ -238,7 +543,24 @@ export default function NewCompanyPage() {
               </div>
             </div>
 
-            {/* Section 2: Contact Information */}
+            {/* Section 2: Ecommerce */}
+            <div className="mb-8">
+              <h2 className="text-lg font-semibold text-slate-900 mb-6 pb-4 border-b border-slate-200">
+                Ecommerce
+              </h2>
+
+              <MultiSelect
+                label="Ecommerce Platforms"
+                options={ECOMMERCE_PLATFORMS}
+                selected={formData.ecommercePlatforms}
+                onChange={(selected) =>
+                  setFormData((prev) => ({ ...prev, ecommercePlatforms: selected }))
+                }
+                placeholder="Select platforms they sell on..."
+              />
+            </div>
+
+            {/* Section 3: Contact Information */}
             <div className="mb-8">
               <h2 className="text-lg font-semibold text-slate-900 mb-6 pb-4 border-b border-slate-200">
                 Contact Information
@@ -301,7 +623,7 @@ export default function NewCompanyPage() {
               </div>
             </div>
 
-            {/* Section 3: Address */}
+            {/* Section 4: Address */}
             <div className="mb-8">
               <h2 className="text-lg font-semibold text-slate-900 mb-6 pb-4 border-b border-slate-200">
                 Address
@@ -383,9 +705,10 @@ export default function NewCompanyPage() {
                   value={formData.country}
                   onChange={handleChange}
                   className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent appearance-none bg-white"
-                  style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236b7280' d='M6 9L1 4h10z'/%3E%3C/svg%3E")`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 1rem center', paddingRight: '2.5rem' }}
+                  style={selectStyle}
                 >
                   <option value="United Kingdom">United Kingdom</option>
+                  <option value="Republic of Ireland">Republic of Ireland</option>
                   <option value="United States">United States</option>
                   <option value="Canada">Canada</option>
                   <option value="Australia">Australia</option>
@@ -394,13 +717,13 @@ export default function NewCompanyPage() {
               </div>
             </div>
 
-            {/* Section 4: CRM Details */}
+            {/* Section 5: CRM Details */}
             <div className="mb-8">
               <h2 className="text-lg font-semibold text-slate-900 mb-6 pb-4 border-b border-slate-200">
                 CRM Details
               </h2>
 
-              <div className="grid grid-cols-2 gap-6 mb-6">
+              <div className="grid grid-cols-3 gap-6 mb-6">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-2">
                     Status
@@ -410,26 +733,32 @@ export default function NewCompanyPage() {
                     value={formData.status}
                     onChange={handleChange}
                     className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent appearance-none bg-white"
-                    style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236b7280' d='M6 9L1 4h10z'/%3E%3C/svg%3E")`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 1rem center', paddingRight: '2.5rem' }}
+                    style={selectStyle}
                   >
-                    <option value="PROSPECT">
-                      ● Prospect
-                    </option>
-                    <option value="QUALIFIED">
-                      ● Qualified
-                    </option>
-                    <option value="ACTIVE_CUSTOMER">
-                      ● Active Customer
-                    </option>
-                    <option value="INACTIVE">
-                      ● Inactive
-                    </option>
-                    <option value="CHURNED">
-                      ● Churned
-                    </option>
-                    <option value="DO_NOT_CONTACT">
-                      ● Do Not Contact
-                    </option>
+                    <option value="PROSPECT">Prospect</option>
+                    <option value="QUALIFIED">Qualified</option>
+                    <option value="ACTIVE_CUSTOMER">Active Customer</option>
+                    <option value="INACTIVE">Inactive</option>
+                    <option value="CHURNED">Churned</option>
+                    <option value="DO_NOT_CONTACT">Do Not Contact</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                    Lead Priority
+                  </label>
+                  <select
+                    name="leadPriority"
+                    value={formData.leadPriority}
+                    onChange={handleChange}
+                    className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent appearance-none bg-white"
+                    style={selectStyle}
+                  >
+                    <option value="">No priority set</option>
+                    <option value="HIGH">High</option>
+                    <option value="MEDIUM">Medium</option>
+                    <option value="LOW">Low</option>
                   </select>
                 </div>
 
@@ -442,7 +771,7 @@ export default function NewCompanyPage() {
                     value={formData.source}
                     onChange={handleChange}
                     className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent appearance-none bg-white"
-                    style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236b7280' d='M6 9L1 4h10z'/%3E%3C/svg%3E")`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 1rem center', paddingRight: '2.5rem' }}
+                    style={selectStyle}
                   >
                     <option value="">Select source</option>
                     <option value="GHL">GHL</option>
@@ -466,7 +795,7 @@ export default function NewCompanyPage() {
                 </div>
               </div>
 
-              <div>
+              <div className="mb-6">
                 <label className="block text-sm font-medium text-slate-700 mb-2">
                   Description
                 </label>
@@ -478,9 +807,102 @@ export default function NewCompanyPage() {
                   className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
                 />
               </div>
+
+              <TagInput
+                tags={formData.tags}
+                onChange={(tags) => setFormData((prev) => ({ ...prev, tags }))}
+              />
             </div>
 
-            {/* Section 5: Registration (Collapsible) */}
+            {/* Section 6: Shipping Profile (Collapsible) */}
+            <div className="mb-8">
+              <button
+                type="button"
+                onClick={() => setShowShipping(!showShipping)}
+                className="flex items-center gap-2 text-sm font-medium text-slate-900 pb-4 border-b border-slate-200 w-full hover:text-indigo-600 transition-colors"
+              >
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform ${showShipping ? "rotate-180" : ""}`}
+                />
+                Shipping Profile
+              </button>
+
+              {showShipping && (
+                <div className="mt-6 space-y-6">
+                  <MultiSelect
+                    label="Current Couriers"
+                    options={COURIER_OPTIONS}
+                    selected={formData.currentCouriers}
+                    onChange={(selected) =>
+                      setFormData((prev) => ({ ...prev, currentCouriers: selected }))
+                    }
+                    placeholder="Select couriers..."
+                  />
+
+                  <div className="grid grid-cols-3 gap-6">
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">
+                        Parcels Per Week
+                      </label>
+                      <input
+                        type="number"
+                        name="parcelsPerWeek"
+                        value={formData.parcelsPerWeek}
+                        onChange={handleChange}
+                        min="0"
+                        className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">
+                        Margin Per Shipment (£)
+                      </label>
+                      <input
+                        type="number"
+                        name="marginPerShipment"
+                        value={formData.marginPerShipment}
+                        onChange={handleChange}
+                        min="0"
+                        step="0.01"
+                        className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">
+                        Total Weekly Margin (£)
+                      </label>
+                      <input
+                        type="number"
+                        name="totalWeeklyMargin"
+                        value={formData.totalWeeklyMargin}
+                        onChange={handleChange}
+                        min="0"
+                        step="0.01"
+                        className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-2">
+                      Competitor Pricing
+                    </label>
+                    <textarea
+                      name="competitorPricing"
+                      value={formData.competitorPricing}
+                      onChange={handleChange}
+                      rows={3}
+                      placeholder="Enter any competitor pricing information..."
+                      className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Section 7: Registration (Collapsible) */}
             <div className="mb-8">
               <button
                 type="button"
@@ -490,7 +912,7 @@ export default function NewCompanyPage() {
                 <ChevronDown
                   className={`w-4 h-4 transition-transform ${showRegistration ? "rotate-180" : ""}`}
                 />
-                Show Registration Details
+                Registration Details
               </button>
 
               {showRegistration && (

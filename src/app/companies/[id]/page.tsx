@@ -7,7 +7,6 @@ import Badge from "@/components/badge";
 import {
   ChevronLeft,
   Globe,
-  MapPin,
   Phone,
   Mail,
   Plus,
@@ -16,6 +15,10 @@ import {
   Activity,
   MessageSquare,
   Calendar,
+  Package,
+  Truck,
+  Tag,
+  User,
 } from "lucide-react";
 import { format } from "date-fns";
 
@@ -26,6 +29,7 @@ interface Contact {
   email?: string;
   mobile?: string;
   jobTitle?: string;
+  isPrimaryContact: boolean;
   isDecisionMaker: boolean;
   status: string;
 }
@@ -40,7 +44,7 @@ interface Deal {
   };
 }
 
-interface Activity {
+interface ActivityItem {
   id: string;
   type: string;
   subject: string;
@@ -54,6 +58,15 @@ interface Note {
   createdAt: string;
   author?: {
     name: string;
+  };
+}
+
+interface CompanyTag {
+  id: string;
+  tag: {
+    id: string;
+    name: string;
+    colour: string;
   };
 }
 
@@ -84,13 +97,21 @@ interface Company {
   postcode?: string;
   country?: string;
   status: string;
+  leadPriority?: "HIGH" | "MEDIUM" | "LOW";
   source?: string;
   description?: string;
+  ecommercePlatforms?: string[];
+  currentCouriers?: string[];
+  parcelsPerWeek?: number;
+  marginPerShipment?: number;
+  totalWeeklyMargin?: number;
+  competitorPricing?: string;
   createdAt: string;
   contacts?: Contact[];
   deals?: Deal[];
-  activities?: Activity[];
+  activities?: ActivityItem[];
   notes?: Note[];
+  tags?: CompanyTag[];
   owner?: {
     name: string;
   };
@@ -161,6 +182,19 @@ export default function CompanyDetailPage() {
     return statusMap[status] || "neutral";
   };
 
+  const getPriorityColour = (priority?: string): string => {
+    switch (priority) {
+      case "HIGH":
+        return "bg-red-100 text-red-700 border-red-200";
+      case "MEDIUM":
+        return "bg-amber-100 text-amber-700 border-amber-200";
+      case "LOW":
+        return "bg-green-100 text-green-700 border-green-200";
+      default:
+        return "bg-slate-100 text-slate-600 border-slate-200";
+    }
+  };
+
   const getActivityIcon = (type: string) => {
     const iconMap: Record<string, React.ReactNode> = {
       CALL: <Phone className="w-4 h-4" />,
@@ -175,6 +209,10 @@ export default function CompanyDetailPage() {
 
   const sortedContacts = (contacts: Contact[]) => {
     return [...contacts].sort((a, b) => {
+      // Primary contacts first
+      if (a.isPrimaryContact && !b.isPrimaryContact) return -1;
+      if (!a.isPrimaryContact && b.isPrimaryContact) return 1;
+      // Then decision makers
       if (a.isDecisionMaker && !b.isDecisionMaker) return -1;
       if (!a.isDecisionMaker && b.isDecisionMaker) return 1;
       return `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`);
@@ -250,16 +288,38 @@ export default function CompanyDetailPage() {
                   <p className="text-slate-500 text-sm">{company.tradingName}</p>
                 )}
               </div>
-              <div className="flex items-center gap-3 mb-6">
+              <div className="flex items-center gap-3 mb-4 flex-wrap">
                 <Badge variant={getStatusVariant(company.status)}>
                   {company.status.replace(/_/g, " ")}
                 </Badge>
+                {company.leadPriority && (
+                  <span
+                    className={`inline-block px-3 py-1 rounded-full text-sm font-medium border ${getPriorityColour(company.leadPriority)}`}
+                  >
+                    {company.leadPriority} Priority
+                  </span>
+                )}
                 {company.industry && (
                   <span className="inline-block px-3 py-1 bg-indigo-50 text-indigo-700 rounded-full text-sm font-medium">
                     {company.industry}
                   </span>
                 )}
               </div>
+
+              {/* Tags */}
+              {company.tags && company.tags.length > 0 && (
+                <div className="flex flex-wrap gap-2 mb-6">
+                  {company.tags.map((ct) => (
+                    <span
+                      key={ct.id}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-medium"
+                    >
+                      <Tag className="w-3 h-3" />
+                      {ct.tag.name}
+                    </span>
+                  ))}
+                </div>
+              )}
 
               <div className="space-y-4">
                 {company.website && (
@@ -299,6 +359,95 @@ export default function CompanyDetailPage() {
                 )}
               </div>
             </div>
+
+            {/* Ecommerce Platforms Card */}
+            {company.ecommercePlatforms && company.ecommercePlatforms.length > 0 && (
+              <div className="bg-white rounded-lg border border-slate-200 p-8">
+                <h2 className="text-lg font-semibold text-slate-900 mb-4 flex items-center gap-2">
+                  <Package className="w-5 h-5 text-slate-400" />
+                  Ecommerce Platforms
+                </h2>
+                <div className="flex flex-wrap gap-2">
+                  {company.ecommercePlatforms.map((platform) => (
+                    <span
+                      key={platform}
+                      className="inline-block px-3 py-1.5 bg-purple-50 text-purple-700 rounded-full text-sm font-medium"
+                    >
+                      {platform}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Shipping Profile Card */}
+            {(company.currentCouriers?.length ||
+              company.parcelsPerWeek ||
+              company.marginPerShipment ||
+              company.totalWeeklyMargin ||
+              company.competitorPricing) && (
+              <div className="bg-white rounded-lg border border-slate-200 p-8">
+                <h2 className="text-lg font-semibold text-slate-900 mb-6 flex items-center gap-2">
+                  <Truck className="w-5 h-5 text-slate-400" />
+                  Shipping Profile
+                </h2>
+
+                {company.currentCouriers && company.currentCouriers.length > 0 && (
+                  <div className="mb-6">
+                    <p className="text-sm text-slate-600 mb-2">Current Couriers</p>
+                    <div className="flex flex-wrap gap-2">
+                      {company.currentCouriers.map((courier) => (
+                        <span
+                          key={courier}
+                          className="inline-block px-3 py-1.5 bg-blue-50 text-blue-700 rounded-full text-sm font-medium"
+                        >
+                          {courier}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+                  {company.parcelsPerWeek !== undefined && company.parcelsPerWeek !== null && (
+                    <div className="bg-slate-50 rounded-lg p-4">
+                      <p className="text-sm text-slate-600 mb-1">Parcels Per Week</p>
+                      <p className="text-2xl font-bold text-slate-900">
+                        {company.parcelsPerWeek.toLocaleString("en-GB")}
+                      </p>
+                    </div>
+                  )}
+                  {company.marginPerShipment !== undefined && company.marginPerShipment !== null && (
+                    <div className="bg-slate-50 rounded-lg p-4">
+                      <p className="text-sm text-slate-600 mb-1">Margin Per Shipment</p>
+                      <p className="text-2xl font-bold text-slate-900">
+                        £{parseFloat(company.marginPerShipment.toString()).toFixed(2)}
+                      </p>
+                    </div>
+                  )}
+                  {company.totalWeeklyMargin !== undefined && company.totalWeeklyMargin !== null && (
+                    <div className="bg-slate-50 rounded-lg p-4">
+                      <p className="text-sm text-slate-600 mb-1">Total Weekly Margin</p>
+                      <p className="text-2xl font-bold text-green-600">
+                        £{parseFloat(company.totalWeeklyMargin.toString()).toLocaleString("en-GB", {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {company.competitorPricing && (
+                  <div>
+                    <p className="text-sm text-slate-600 mb-2">Competitor Pricing</p>
+                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
+                      <p className="text-slate-800 whitespace-pre-wrap">{company.competitorPricing}</p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* About Section Card */}
             <div className="bg-white rounded-lg border border-slate-200 p-8">
@@ -526,8 +675,15 @@ export default function CompanyDetailPage() {
                             <p className="font-medium text-slate-900 truncate">
                               {contact.firstName} {contact.lastName}
                             </p>
+                            {contact.isPrimaryContact && (
+                              <span title="Primary Contact">
+                                <User className="w-4 h-4 text-indigo-500 flex-shrink-0" />
+                              </span>
+                            )}
                             {contact.isDecisionMaker && (
-                              <Star className="w-4 h-4 text-yellow-500 flex-shrink-0 fill-yellow-500" />
+                              <span title="Decision Maker">
+                                <Star className="w-4 h-4 text-yellow-500 flex-shrink-0 fill-yellow-500" />
+                              </span>
                             )}
                           </div>
                           {contact.jobTitle && (
@@ -545,13 +701,18 @@ export default function CompanyDetailPage() {
                               {contact.mobile}
                             </p>
                           )}
-                          {contact.status && (
-                            <div className="mt-2">
-                              <Badge size="sm" variant="neutral">
-                                {contact.status}
-                              </Badge>
-                            </div>
-                          )}
+                          <div className="mt-2 flex items-center gap-1.5">
+                            {contact.isPrimaryContact && (
+                              <span className="inline-block px-2 py-0.5 bg-indigo-50 text-indigo-600 rounded text-xs font-medium">
+                                Primary
+                              </span>
+                            )}
+                            {contact.isDecisionMaker && (
+                              <span className="inline-block px-2 py-0.5 bg-yellow-50 text-yellow-700 rounded text-xs font-medium">
+                                Decision Maker
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </button>

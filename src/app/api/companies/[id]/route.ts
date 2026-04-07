@@ -10,6 +10,12 @@ export async function GET(
     const company = await prisma.company.findUnique({
       where: { id },
       include: {
+        owner: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
         contacts: {
           select: {
             id: true,
@@ -18,6 +24,7 @@ export async function GET(
             email: true,
             mobile: true,
             jobTitle: true,
+            isPrimaryContact: true,
             isDecisionMaker: true,
             status: true,
           },
@@ -43,6 +50,18 @@ export async function GET(
         notes: {
           orderBy: {
             createdAt: "desc",
+          },
+          include: {
+            author: {
+              select: {
+                name: true,
+              },
+            },
+          },
+        },
+        tags: {
+          include: {
+            tag: true,
           },
         },
         _count: {
@@ -94,9 +113,37 @@ export async function PUT(
       postcode,
       country,
       status,
+      leadPriority,
       source,
       description,
+      ecommercePlatforms,
+      currentCouriers,
+      parcelsPerWeek,
+      marginPerShipment,
+      totalWeeklyMargin,
+      competitorPricing,
+      tags,
     } = body;
+
+    // Handle tags separately if provided
+    if (tags !== undefined) {
+      // Remove existing tags
+      await prisma.companyTag.deleteMany({ where: { companyId: id } });
+
+      // Create new tags
+      if (tags.length > 0) {
+        for (const tagName of tags as string[]) {
+          const tag = await prisma.tag.upsert({
+            where: { name: tagName },
+            update: {},
+            create: { name: tagName },
+          });
+          await prisma.companyTag.create({
+            data: { companyId: id, tagId: tag.id },
+          });
+        }
+      }
+    }
 
     const company = await prisma.company.update({
       where: { id },
@@ -119,10 +166,23 @@ export async function PUT(
         ...(postcode !== undefined && { postcode }),
         ...(country !== undefined && { country }),
         ...(status !== undefined && { status }),
+        ...(leadPriority !== undefined && { leadPriority }),
         ...(source !== undefined && { source }),
         ...(description !== undefined && { description }),
+        ...(ecommercePlatforms !== undefined && { ecommercePlatforms }),
+        ...(currentCouriers !== undefined && { currentCouriers }),
+        ...(parcelsPerWeek !== undefined && { parcelsPerWeek: parcelsPerWeek ? parseInt(parcelsPerWeek) : null }),
+        ...(marginPerShipment !== undefined && { marginPerShipment: marginPerShipment ? parseFloat(marginPerShipment) : null }),
+        ...(totalWeeklyMargin !== undefined && { totalWeeklyMargin: totalWeeklyMargin ? parseFloat(totalWeeklyMargin) : null }),
+        ...(competitorPricing !== undefined && { competitorPricing }),
       },
       include: {
+        owner: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
         contacts: {
           select: {
             id: true,
@@ -131,6 +191,7 @@ export async function PUT(
             email: true,
             mobile: true,
             jobTitle: true,
+            isPrimaryContact: true,
             isDecisionMaker: true,
             status: true,
           },
@@ -156,6 +217,18 @@ export async function PUT(
         notes: {
           orderBy: {
             createdAt: "desc",
+          },
+          include: {
+            author: {
+              select: {
+                name: true,
+              },
+            },
+          },
+        },
+        tags: {
+          include: {
+            tag: true,
           },
         },
         _count: {

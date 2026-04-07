@@ -39,20 +39,21 @@ model User {
 // ─── Contacts ─────────────────────────────────────────────────────────────────
 
 model Contact {
-  id              String        @id @default(uuid())
-  firstName       String
-  lastName        String
-  email           String?       // Work email
-  mobile          String?       // Mobile number
-  directPhone     String?       // Direct office line
-  jobTitle        String?
-  department      String?
-  linkedIn        String?
-  isDecisionMaker Boolean       @default(false)
-  status          ContactStatus @default(LEAD)
-  lastContactedAt DateTime?
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  id               String        @id @default(uuid())
+  firstName        String
+  lastName         String
+  email            String?       // Work email
+  mobile           String?       // Mobile number
+  directPhone      String?       // Direct office line
+  jobTitle         String?
+  department       String?
+  linkedIn         String?
+  isPrimaryContact Boolean       @default(false)
+  isDecisionMaker  Boolean       @default(false)
+  status           ContactStatus @default(LEAD)
+  lastContactedAt  DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
 
   // Relations
   company     Company?  @relation(fields: [companyId], references: [id])
@@ -79,31 +80,41 @@ enum ContactStatus {
 // ─── Companies ────────────────────────────────────────────────────────────────
 
 model Company {
-  id                  String        @id @default(uuid())
-  name                String
-  tradingName         String?       // Some businesses trade under a different name
-  registrationNumber  String?       // Companies House number
-  vatNumber           String?
-  website             String?
-  linkedIn            String?
-  industry            String?
-  annualRevenue       AnnualRevenue?
-  size                CompanySize?
-  mainPhone           String?
-  mainEmail           String?       // General company email e.g. info@
+  id                    String         @id @default(uuid())
+  name                  String
+  tradingName           String?        // Some businesses trade under a different name
+  registrationNumber    String?        // Companies House number
+  vatNumber             String?
+  website               String?
+  linkedIn              String?
+  industry              String?
+  annualRevenue         AnnualRevenue?
+  size                  CompanySize?
+  mainPhone             String?
+  mainEmail             String?        // General company email e.g. info@
   // UK address
-  addressLine1        String?
-  addressLine2        String?
-  city                String?
-  county              String?
-  postcode            String?
-  country             String        @default("United Kingdom")
+  addressLine1          String?
+  addressLine2          String?
+  city                  String?
+  county                String?
+  postcode              String?
+  country               String         @default("United Kingdom")
   // CRM fields
-  status              CompanyStatus @default(PROSPECT)
-  source              String?       // e.g. "GHL", "Website", "Referral", "LinkedIn", "Cold Outreach"
-  description         String?
-  createdAt           DateTime      @default(now())
-  updatedAt           DateTime      @updatedAt
+  status                CompanyStatus  @default(PROSPECT)
+  leadPriority          LeadPriority?
+  source                String?        // e.g. "GHL", "Website", "Referral", "LinkedIn", "Cold Outreach"
+  description           String?
+  // Ecommerce
+  ecommercePlatforms    String[]       @default([])  // e.g. ["Shopify", "Amazon", "eBay"]
+  // Shipping profile
+  currentCouriers       String[]       @default([])  // e.g. ["Royal Mail", "DPD", "DHL"]
+  parcelsPerWeek        Int?
+  marginPerShipment     Decimal?       @db.Decimal(10, 2)
+  totalWeeklyMargin     Decimal?       @db.Decimal(10, 2)
+  competitorPricing     String?        // Free text field
+  //
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
 
   // Relations
   owner       User      @relation(fields: [ownerId], references: [id])
@@ -112,11 +123,38 @@ model Company {
   deals       Deal[]
   activities  Activity[]
   notes       Note[]
+  tags        CompanyTag[]
 
   @@index([ownerId])
   @@index([name])
   @@index([status])
   @@map("companies")
+}
+
+// ─── Tags ─────────────────────────────────────────────────────────────────────
+
+model Tag {
+  id        String       @id @default(uuid())
+  name      String       @unique
+  colour    String       @default("#6366f1")
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  companies CompanyTag[]
+
+  @@map("tags")
+}
+
+model CompanyTag {
+  id        String   @id @default(uuid())
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  companyId String
+  tag       Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  tagId     String
+  createdAt DateTime @default(now())
+
+  @@unique([companyId, tagId])
+  @@map("company_tags")
 }
 
 enum CompanyStatus {
@@ -126,6 +164,12 @@ enum CompanyStatus {
   INACTIVE
   CHURNED
   DO_NOT_CONTACT
+}
+
+enum LeadPriority {
+  HIGH
+  MEDIUM
+  LOW
 }
 
 enum CompanySize {

@@ -18,6 +18,7 @@ interface FormData {
   lastName: string;
   jobTitle: string;
   department: string;
+  isPrimaryContact: boolean;
   isDecisionMaker: boolean;
   companyId: string | null;
   email: string;
@@ -36,6 +37,7 @@ export default function NewContactPage() {
     lastName: "",
     jobTitle: "",
     department: "",
+    isPrimaryContact: false,
     isDecisionMaker: false,
     companyId: null,
     email: "",
@@ -272,6 +274,35 @@ export default function NewContactPage() {
                     <option value="Other">Other</option>
                   </select>
                 </div>
+              </div>
+
+              {/* Primary Contact Toggle */}
+              <div className="flex items-center gap-3 mb-4">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={formData.isPrimaryContact}
+                  onClick={() =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      isPrimaryContact: !prev.isPrimaryContact,
+                    }))
+                  }
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                    formData.isPrimaryContact ? "bg-indigo-600" : "bg-slate-300"
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                      formData.isPrimaryContact
+                        ? "translate-x-6"
+                        : "translate-x-1"
+                    }`}
+                  />
+                </button>
+                <span className="text-sm font-medium text-slate-700">
+                  This is the primary contact for the company
+                </span>
               </div>
 
               {/* Decision Maker Toggle */}
