@@ -133,11 +133,14 @@ export async function PUT(
       // Create new tags
       if (tags.length > 0) {
         for (const tagName of tags as string[]) {
-          const tag = await prisma.tag.upsert({
+          let tag = await prisma.tag.findUnique({
             where: { name: tagName },
-            update: {},
-            create: { name: tagName },
           });
+          if (!tag) {
+            tag = await prisma.tag.create({
+              data: { name: tagName },
+            });
+          }
           await prisma.companyTag.create({
             data: { companyId: id, tagId: tag.id },
           });

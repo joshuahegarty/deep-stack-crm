@@ -134,20 +134,22 @@ export async function POST(request: NextRequest) {
       data.annualRevenue = annualRevenue.trim();
     }
 
-    // Handle tags — add to data object if provided
+    // Handle tags — find or create each tag, then link via CompanyTag
     if (tags && Array.isArray(tags) && tags.length > 0) {
-      data.tags = {
-        create: await Promise.all(
-          (tags as string[]).map(async (tagName: string) => {
-            const tag = await prisma.tag.upsert({
-              where: { name: tagName },
-              update: {},
-              create: { name: tagName },
+      const tagLinks = await Promise.all(
+        (tags as string[]).map(async (tagName: string) => {
+          let tag = await prisma.tag.findUnique({
+            where: { name: tagName },
+          });
+          if (!tag) {
+            tag = await prisma.tag.create({
+              data: { name: tagName },
             });
-            return { tagId: tag.id };
-          })
-        ),
-      };
+          }
+          return { tagId: tag.id };
+        })
+      );
+      data.tags = { create: tagLinks };
     }
 
     const company = await prisma.company.create({

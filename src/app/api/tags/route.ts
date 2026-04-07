@@ -36,11 +36,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const tag = await prisma.tag.upsert({
-      where: { name },
-      update: {},
-      create: { name, colour: colour || "#6366f1" },
-    });
+    let tag = await prisma.tag.findUnique({ where: { name } });
+    if (!tag) {
+      tag = await prisma.tag.create({
+        data: { name, colour: colour || "#6366f1" },
+      });
+    }
 
     return NextResponse.json(tag, { status: 201 });
   } catch (error) {
