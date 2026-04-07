@@ -287,6 +287,98 @@ function buildFallback(scraped: ScrapedData, url: string): EnrichedCompany {
   return result;
 }
 
+// ─── Phase 3: Companies House lookup ─────────────────────────────────────────
+
+interface CompaniesHouseData {
+  registeredName?: string;
+  registrationNumber?: string;
+  registeredAddress?: {
+    addressLine1?: string;
+    addressLine2?: string;
+    city?: string;
+    county?: string;
+    postcode?: string;
+    country?: string;
+  };
+  companyStatus?: string;
+  dateOfCreation?: string;
+  sicCodes?: string[];
+}
+
+async function lookupCompaniesHouse(companyName: string): Promise<CompaniesHouseData | null> {
+  if (!companyName) return null;
+
+  const apiKey = process.env.COMPANIES_HOUSE_API_KEY;
+
+  try {
+    // Strip common suffixes to get a better search term
+    const searchTerm = companyName
+      .replace(/\s*(Ltd|Limited|PLC|LLP|Inc|\.co\.uk|\.com)\s*/gi, "")
+      .trim();
+
+    if (searchTerm.length < 2) return null;
+
+    const searchUrl = `https://api.company-information.service.gov.uk/search/companies?q=${encodeURIComponent(searchTerm)}&items_per_page=5`;
+
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+    };
+
+    // CH API uses HTTP Basic auth with the API key as username and empty password
+    if (apiKey) {
+      headers.Authorization = "Basic " + Buffer.from(apiKey + ":").toString("base64");
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10_000);
+
+    const res = await fetch(searchUrl, {
+      headers,
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+
+    if (!res.ok) {
+      console.log(`Companies House search returned ${res.status} for "${searchTerm}"`);
+      return null;
+    }
+
+    const data = await res.json();
+    const items = data.items;
+    if (!items || items.length === 0) return null;
+
+    // Find the best match — prefer active companies, and those whose name contains our search term
+    const searchLower = searchTerm.toLowerCase();
+    const bestMatch = items.find(
+      (item: Record<string, unknown>) =>
+        (item.company_status === "active") &&
+        (String(item.title || "").toLowerCase().includes(searchLower) ||
+         searchLower.includes(String(item.title || "").toLowerCase().replace(/\s*(ltd|limited|plc|llp)\s*/gi, "").trim()))
+    ) || items[0];
+
+    const addr = bestMatch.address || {};
+
+    return {
+      registeredName: bestMatch.title || undefined,
+      registrationNumber: bestMatch.company_number || undefined,
+      registeredAddress: {
+        addressLine1: addr.address_line_1 || undefined,
+        addressLine2: addr.address_line_2 || undefined,
+        city: addr.locality || undefined,
+        county: addr.region || undefined,
+        postcode: addr.postal_code || undefined,
+        country: addr.country || undefined,
+      },
+      companyStatus: bestMatch.company_status || undefined,
+      dateOfCreation: bestMatch.date_of_creation || undefined,
+      sicCodes: bestMatch.sic_codes || undefined,
+    };
+  } catch (err) {
+    console.error("Companies House lookup error:", err);
+    return null;
+  }
+}
+
 // ─── Route handler ───────────────────────────────────────────────────────────
 
 export async function POST(request: NextRequest) {
@@ -316,6 +408,55 @@ export async function POST(request: NextRequest) {
     // Phase 2: AI enrichment
     const enriched = await aiEnrich(scraped, url);
 
+    // Phase 3: Companies House lookup
+    // Use the AI-extracted name, or fall back to the page title
+    const searchName = enriched.name || enriched.tradingName || scraped.title.split(/[|\-–—]/).shift()?.trim() || "";
+    const chData = await lookupCompaniesHouse(searchName);
+
+    if (chData) {
+      // The registered name from CH is the legal entity name
+      // If AI found a "trading name" style name, the CH name becomes the official name
+      if (chData.registeredName) {
+        if (enriched.name && enriched.name !== chData.registeredName) {
+          // AI found a trading name, CH has the registered name
+          enriched.tradingName = enriched.tradingName || enriched.name;
+          enriched.confidence.tradingName = enriched.confidence.tradingName || enriched.confidence.name || "medium";
+        }
+        enriched.name = chData.registeredName;
+        enriched.confidence.name = "high";
+      }
+
+      if (chData.registrationNumber && !enriched.registrationNumber) {
+        enriched.registrationNumber = chData.registrationNumber;
+        enriched.confidence.registrationNumber = "high";
+      }
+
+      // Use CH registered address if we don't already have one from the website
+      if (chData.registeredAddress) {
+        const addr = chData.registeredAddress;
+        if (!enriched.addressLine1 && addr.addressLine1) {
+          enriched.addressLine1 = addr.addressLine1;
+          enriched.confidence.addressLine1 = "high";
+        }
+        if (!enriched.addressLine2 && addr.addressLine2) {
+          enriched.addressLine2 = addr.addressLine2;
+          enriched.confidence.addressLine2 = "high";
+        }
+        if (!enriched.city && addr.city) {
+          enriched.city = addr.city;
+          enriched.confidence.city = "high";
+        }
+        if (!enriched.county && addr.county) {
+          enriched.county = addr.county;
+          enriched.confidence.county = "high";
+        }
+        if (!enriched.postcode && addr.postcode) {
+          enriched.postcode = addr.postcode;
+          enriched.confidence.postcode = "high";
+        }
+      }
+    }
+
     return NextResponse.json({
       success: true,
       data: enriched,
@@ -324,6 +465,12 @@ export async function POST(request: NextRequest) {
         scrapedPhones: scraped.phones,
         socialLinks: scraped.socialLinks,
         ecommerceHints: scraped.ecommercePlatformHints,
+        companiesHouse: chData ? {
+          registeredName: chData.registeredName,
+          registrationNumber: chData.registrationNumber,
+          status: chData.companyStatus,
+          dateOfCreation: chData.dateOfCreation,
+        } : null,
       },
     });
   } catch (error) {
