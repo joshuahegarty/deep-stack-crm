@@ -95,6 +95,52 @@ export async function PUT(
   }
 }
 
+export async function PATCH(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const body = await request.json();
+    const { stageId } = body;
+
+    if (!stageId) {
+      return NextResponse.json(
+        { error: "stageId is required" },
+        { status: 400 }
+      );
+    }
+
+    // Check if the stage is a "won" or "lost" stage to auto-set closedAt
+    const stage = await prisma.pipelineStage.findUnique({
+      where: { id: stageId },
+    });
+
+    const deal = await prisma.deal.update({
+      where: { id },
+      data: {
+        stageId,
+        ...(stage?.isWon || stage?.isLost
+          ? { closedAt: new Date() }
+          : { closedAt: null }),
+      },
+      include: {
+        stage: true,
+        company: true,
+        owner: true,
+      },
+    });
+
+    return NextResponse.json(deal);
+  } catch (error) {
+    console.error("Error patching deal:", error);
+    return NextResponse.json(
+      { error: "Failed to update deal stage" },
+      { status: 500 }
+    );
+  }
+}
+
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
