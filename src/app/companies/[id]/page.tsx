@@ -145,12 +145,12 @@ export default function CompanyDetailPage() {
 
   const getSizeLabel = (size?: Company["size"]): string => {
     const labels: Record<string, string> = {
-      SOLE_TRADER: "Sole Trader (1)",
-      MICRO: "Micro (2-9)",
-      SMALL: "Small (10-49)",
-      MEDIUM: "Medium (50-249)",
-      LARGE: "Large (250-999)",
-      ENTERPRISE: "Enterprise (1000+)",
+      SOLE_TRADER: "Sole Trader (1 employee)",
+      MICRO: "Micro (2-9 employees)",
+      SMALL: "Small (10-49 employees)",
+      MEDIUM: "Medium (50-249 employees)",
+      LARGE: "Large (250-999 employees)",
+      ENTERPRISE: "Enterprise (1,000+ employees)",
     };
     return labels[size || ""] || "—";
   };

@@ -11,6 +11,7 @@ type AnnualRevenue = "UNDER_100K" | "FROM_100K_TO_500K" | "FROM_500K_TO_1M" | "F
 type LeadPriority = "HIGH" | "MEDIUM" | "LOW" | "";
 
 const ECOMMERCE_PLATFORMS = [
+  "Not Applicable",
   "Shopify",
   "Amazon",
   "eBay",
@@ -502,7 +503,7 @@ export default function NewCompanyPage() {
               <div className="grid grid-cols-2 gap-6">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Company Size
+                    Company Size (Employees)
                   </label>
                   <select
                     name="size"
@@ -511,12 +512,12 @@ export default function NewCompanyPage() {
                     className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent appearance-none bg-white"
                     style={selectStyle}
                   >
-                    <option value="SOLE_TRADER">Sole Trader (1)</option>
-                    <option value="MICRO">Micro (2-9)</option>
-                    <option value="SMALL">Small (10-49)</option>
-                    <option value="MEDIUM">Medium (50-249)</option>
-                    <option value="LARGE">Large (250-999)</option>
-                    <option value="ENTERPRISE">Enterprise (1000+)</option>
+                    <option value="SOLE_TRADER">Sole Trader (1 employee)</option>
+                    <option value="MICRO">Micro (2-9 employees)</option>
+                    <option value="SMALL">Small (10-49 employees)</option>
+                    <option value="MEDIUM">Medium (50-249 employees)</option>
+                    <option value="LARGE">Large (250-999 employees)</option>
+                    <option value="ENTERPRISE">Enterprise (1,000+ employees)</option>
                   </select>
                 </div>
 
@@ -553,9 +554,20 @@ export default function NewCompanyPage() {
                 label="Ecommerce Platforms"
                 options={ECOMMERCE_PLATFORMS}
                 selected={formData.ecommercePlatforms}
-                onChange={(selected) =>
-                  setFormData((prev) => ({ ...prev, ecommercePlatforms: selected }))
-                }
+                onChange={(selected) => {
+                  // "Not Applicable" is mutually exclusive with other options
+                  const hadNA = formData.ecommercePlatforms.includes("Not Applicable");
+                  const hasNA = selected.includes("Not Applicable");
+                  if (hasNA && !hadNA) {
+                    // Just selected N/A — clear everything else
+                    setFormData((prev) => ({ ...prev, ecommercePlatforms: ["Not Applicable"] }));
+                  } else if (hadNA && selected.length > 1) {
+                    // Had N/A and added something else — remove N/A
+                    setFormData((prev) => ({ ...prev, ecommercePlatforms: selected.filter((s) => s !== "Not Applicable") }));
+                  } else {
+                    setFormData((prev) => ({ ...prev, ecommercePlatforms: selected }));
+                  }
+                }}
                 placeholder="Select platforms they sell on..."
               />
             </div>

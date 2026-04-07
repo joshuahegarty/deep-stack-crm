@@ -304,7 +304,16 @@ export default function DealDetailPage() {
                     )}
 
                     {deal.company.size && (
-                      <p className="text-sm text-slate-600">{deal.company.size.replace(/_/g, " ")}</p>
+                      <p className="text-sm text-slate-600">
+                        {({
+                          SOLE_TRADER: "Sole Trader (1 employee)",
+                          MICRO: "Micro (2-9 employees)",
+                          SMALL: "Small (10-49 employees)",
+                          MEDIUM: "Medium (50-249 employees)",
+                          LARGE: "Large (250-999 employees)",
+                          ENTERPRISE: "Enterprise (1,000+ employees)",
+                        } as Record<string, string>)[deal.company.size] || deal.company.size.replace(/_/g, " ")}
+                      </p>
                     )}
 
                     {deal.company.status && (
