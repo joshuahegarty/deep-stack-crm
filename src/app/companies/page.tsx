@@ -1,20 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import PageHeader from "@/components/page-header";
-import DataTable, { Column } from "@/components/data-table";
-import Badge from "@/components/badge";
-import { Plus, Search } from "lucide-react";
+import { Plus, Search, Building2 } from "lucide-react";
 import { format } from "date-fns";
 
 interface Company {
   id: string;
   name: string;
+  tradingName?: string;
   industry?: string;
-  size?: "SOLE_TRADER" | "SMALL" | "MEDIUM" | "LARGE" | "ENTERPRISE";
   city?: string;
+  postcode?: string;
+  status?: "PROSPECT" | "QUALIFIED" | "ACTIVE_CUSTOMER" | "INACTIVE" | "CHURNED" | "DO_NOT_CONTACT";
   createdAt: string;
+  _count?: {
+    contacts?: number;
+    deals?: number;
+  };
 }
 
 export default function CompaniesPage() {
@@ -23,10 +27,12 @@ export default function CompaniesPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [searchInput, setSearchInput] = useState("");
+  const [debounceTimer, setDebounceTimer] = useState<NodeJS.Timeout>();
 
   useEffect(() => {
     const fetchCompanies = async () => {
       try {
+        setLoading(true);
         const params = new URLSearchParams();
         if (search) params.append("search", search);
         const res = await fetch(`/api/companies?${params}`);
@@ -35,6 +41,7 @@ export default function CompaniesPage() {
         setCompanies(data);
       } catch (err) {
         console.error(err);
+        setCompanies([]);
       } finally {
         setLoading(false);
       }
@@ -43,65 +50,55 @@ export default function CompaniesPage() {
     fetchCompanies();
   }, [search]);
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    setSearch(searchInput);
+  const handleSearchChange = useCallback((value: string) => {
+    setSearchInput(value);
+
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+    }
+
+    const timer = setTimeout(() => {
+      setSearch(value);
+    }, 300);
+
+    setDebounceTimer(timer);
+  }, [debounceTimer]);
+
+  const getStatusBadgeColor = (status?: string) => {
+    switch (status) {
+      case "PROSPECT":
+      case "QUALIFIED":
+        return "bg-amber-100 text-amber-800 border border-amber-200";
+      case "ACTIVE_CUSTOMER":
+        return "bg-green-100 text-green-800 border border-green-200";
+      case "INACTIVE":
+        return "bg-slate-100 text-slate-800 border border-slate-200";
+      case "CHURNED":
+      case "DO_NOT_CONTACT":
+        return "bg-red-100 text-red-800 border border-red-200";
+      default:
+        return "bg-slate-100 text-slate-800 border border-slate-200";
+    }
   };
 
-  const getSizeVariant = (
-    size?: Company["size"]
-  ): "success" | "warning" | "error" | "info" | "neutral" => {
-    const variants: Record<string, "success" | "warning" | "error" | "info" | "neutral"> = {
-      SOLE_TRADER: "neutral",
-      SMALL: "info",
-      MEDIUM: "warning",
-      LARGE: "success",
-      ENTERPRISE: "success",
-    };
-    return variants[size || ""] || "neutral";
-  };
-
-  const getSizeLabel = (size?: Company["size"]): string => {
+  const getStatusLabel = (status?: string): string => {
     const labels: Record<string, string> = {
-      SOLE_TRADER: "Sole Trader",
-      SMALL: "2-10 employees",
-      MEDIUM: "11-50 employees",
-      LARGE: "51-200 employees",
-      ENTERPRISE: "200+ employees",
+      PROSPECT: "Prospect",
+      QUALIFIED: "Qualified",
+      ACTIVE_CUSTOMER: "Active Customer",
+      INACTIVE: "Inactive",
+      CHURNED: "Churned",
+      DO_NOT_CONTACT: "Do Not Contact",
     };
-    return labels[size || ""] || "-";
+    return labels[status || ""] || "—";
   };
 
-  const columns: Column<Company>[] = [
-    {
-      header: "Name",
-      accessor: "name",
-    },
-    {
-      header: "Industry",
-      accessor: "industry",
-      render: (industry) => industry || "-",
-    },
-    {
-      header: "Size",
-      accessor: "size",
-      render: (size) => (
-        <Badge variant={getSizeVariant(size as Company["size"])}>
-          {getSizeLabel(size as Company["size"])}
-        </Badge>
-      ),
-    },
-    {
-      header: "City",
-      accessor: "city",
-      render: (city) => city || "-",
-    },
-    {
-      header: "Created",
-      accessor: "createdAt",
-      render: (date) => format(new Date(String(date)), "dd MMM yyyy"),
-    },
-  ];
+  const formatLocation = (city?: string, postcode?: string): string => {
+    if (city && postcode) return `${city}, ${postcode}`;
+    if (city) return city;
+    if (postcode) return postcode;
+    return "—";
+  };
 
   return (
     <div>
@@ -120,26 +117,113 @@ export default function CompaniesPage() {
 
       <div className="p-8">
         {/* Search */}
-        <form onSubmit={handleSearch} className="mb-6">
+        <div className="mb-6">
           <div className="relative">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
             <input
               type="text"
-              placeholder="Search by name or industry..."
+              placeholder="Search companies..."
               value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              className="w-full pl-12 pr-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              onChange={(e) => handleSearchChange(e.target.value)}
+              className="w-full pl-12 pr-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
             />
           </div>
-        </form>
+        </div>
 
         {/* Table */}
-        <DataTable<Company>
-          columns={columns}
-          data={companies}
-          loading={loading}
-          onRowClick={(company) => router.push(`/companies/${company.id}`)}
-        />
+        {loading ? (
+          <div className="space-y-3">
+            {[...Array(5)].map((_, i) => (
+              <div
+                key={i}
+                className="bg-white rounded-lg border border-slate-200 p-4 animate-pulse h-16"
+              />
+            ))}
+          </div>
+        ) : companies.length === 0 ? (
+          <div className="bg-white rounded-lg border border-slate-200 p-12 text-center">
+            <Building2 className="w-12 h-12 text-slate-300 mx-auto mb-4" />
+            <p className="text-slate-600 font-medium mb-4">
+              No companies yet. Add your first company to get started.
+            </p>
+            <button
+              onClick={() => router.push("/companies/new")}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors font-medium"
+            >
+              <Plus className="w-4 h-4" />
+              Add Company
+            </button>
+          </div>
+        ) : (
+          <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
+            {/* Table Header */}
+            <div className="grid grid-cols-12 gap-4 px-6 py-4 bg-slate-50 border-b border-slate-200 font-medium text-sm text-slate-700">
+              <div className="col-span-3">Company</div>
+              <div className="col-span-2">Location</div>
+              <div className="col-span-2">Status</div>
+              <div className="col-span-2">Contacts</div>
+              <div className="col-span-2">Deals</div>
+              <div className="col-span-1">Created</div>
+            </div>
+
+            {/* Table Body */}
+            <div className="divide-y divide-slate-200">
+              {companies.map((company) => (
+                <div
+                  key={company.id}
+                  onClick={() => router.push(`/companies/${company.id}`)}
+                  className="grid grid-cols-12 gap-4 px-6 py-4 hover:bg-slate-50 cursor-pointer transition-colors"
+                >
+                  {/* Company Column */}
+                  <div className="col-span-3">
+                    <p className="font-medium text-slate-900">{company.name}</p>
+                    {company.tradingName && company.tradingName !== company.name && (
+                      <p className="text-xs text-slate-500 mt-1">{company.tradingName}</p>
+                    )}
+                    {company.industry && (
+                      <div className="mt-2">
+                        <span className="inline-block px-2 py-1 bg-indigo-50 text-indigo-700 text-xs font-medium rounded">
+                          {company.industry}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Location Column */}
+                  <div className="col-span-2 text-sm text-slate-600">
+                    {formatLocation(company.city, company.postcode)}
+                  </div>
+
+                  {/* Status Column */}
+                  <div className="col-span-2">
+                    <span
+                      className={`inline-block px-2.5 py-1 text-xs font-medium rounded-md border ${getStatusBadgeColor(
+                        company.status
+                      )}`}
+                    >
+                      {getStatusLabel(company.status)}
+                    </span>
+                  </div>
+
+                  {/* Contacts Column */}
+                  <div className="col-span-2 text-sm text-slate-600">
+                    {company._count?.contacts ? `${company._count.contacts} contact${company._count.contacts !== 1 ? "s" : ""}` : "—"}
+                  </div>
+
+                  {/* Deals Column */}
+                  <div className="col-span-2 text-sm text-slate-600">
+                    {company._count?.deals ? `${company._count.deals} deal${company._count.deals !== 1 ? "s" : ""}` : "—"}
+                  </div>
+
+                  {/* Created Column */}
+                  <div className="col-span-1 text-sm text-slate-600">
+                    {format(new Date(company.createdAt), "d MMM yyyy")}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

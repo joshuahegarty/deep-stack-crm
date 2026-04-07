@@ -11,6 +11,7 @@ export async function GET(request: NextRequest) {
         ? {
             OR: [
               { name: { contains: search, mode: "insensitive" } },
+              { tradingName: { contains: search, mode: "insensitive" } },
               { website: { contains: search, mode: "insensitive" } },
               { industry: { contains: search, mode: "insensitive" } },
             ],
@@ -18,6 +19,14 @@ export async function GET(request: NextRequest) {
         : undefined,
       orderBy: {
         name: "asc",
+      },
+      include: {
+        _count: {
+          select: {
+            contacts: true,
+            deals: true,
+          },
+        },
       },
     });
 
@@ -37,14 +46,24 @@ export async function POST(request: NextRequest) {
     const {
       name,
       ownerId,
+      tradingName,
+      registrationNumber,
+      vatNumber,
       website,
+      linkedIn,
       industry,
+      annualRevenue,
       size,
-      address,
+      mainPhone,
+      mainEmail,
+      addressLine1,
+      addressLine2,
       city,
+      county,
       postcode,
       country,
-      phone,
+      status,
+      source,
       description,
     } = body;
 
@@ -59,14 +78,24 @@ export async function POST(request: NextRequest) {
       data: {
         name,
         ownerId,
+        tradingName,
+        registrationNumber,
+        vatNumber,
         website,
+        linkedIn,
         industry,
+        annualRevenue,
         size,
-        address,
+        mainPhone,
+        mainEmail,
+        addressLine1,
+        addressLine2,
         city,
+        county,
         postcode,
         country,
-        phone,
+        status,
+        source,
         description,
       },
     });

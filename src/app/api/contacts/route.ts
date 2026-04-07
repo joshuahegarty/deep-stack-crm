@@ -5,19 +5,32 @@ export async function GET(request: NextRequest) {
   try {
     const searchParams = request.nextUrl.searchParams;
     const search = searchParams.get("search");
+    const companyId = searchParams.get("companyId");
 
     const contacts = await prisma.contact.findMany({
-      where: search
-        ? {
-            OR: [
-              { firstName: { contains: search, mode: "insensitive" } },
-              { lastName: { contains: search, mode: "insensitive" } },
-              { email: { contains: search, mode: "insensitive" } },
-            ],
-          }
-        : undefined,
+      where: {
+        ...(search && {
+          OR: [
+            { firstName: { contains: search, mode: "insensitive" } },
+            { lastName: { contains: search, mode: "insensitive" } },
+            { email: { contains: search, mode: "insensitive" } },
+          ],
+        }),
+        ...(companyId && { companyId }),
+      },
       include: {
-        company: true,
+        company: {
+          select: {
+            id: true,
+            name: true,
+            industry: true,
+          },
+        },
+        _count: {
+          select: {
+            deals: true,
+          },
+        },
       },
       orderBy: {
         createdAt: "desc",
@@ -37,7 +50,22 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { firstName, lastName, ownerId, email, phone, jobTitle, source } = body;
+    const {
+      firstName,
+      lastName,
+      ownerId,
+      email,
+      personalEmail,
+      mobile,
+      directPhone,
+      jobTitle,
+      department,
+      linkedIn,
+      isDecisionMaker,
+      status,
+      source,
+      companyId,
+    } = body;
 
     if (!firstName || !lastName || !ownerId) {
       return NextResponse.json(
@@ -52,12 +80,30 @@ export async function POST(request: NextRequest) {
         lastName,
         ownerId,
         email,
-        phone,
+        personalEmail,
+        mobile,
+        directPhone,
         jobTitle,
+        department,
+        linkedIn,
+        isDecisionMaker,
+        status,
         source,
+        companyId,
       },
       include: {
-        company: true,
+        company: {
+          select: {
+            id: true,
+            name: true,
+            industry: true,
+          },
+        },
+        _count: {
+          select: {
+            deals: true,
+          },
+        },
       },
     });
 

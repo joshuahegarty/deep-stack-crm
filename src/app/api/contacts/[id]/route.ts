@@ -10,10 +10,39 @@ export async function GET(
     const contact = await prisma.contact.findUnique({
       where: { id },
       include: {
-        company: true,
-        deals: true,
-        activities: true,
-        notes: true,
+        company: {
+          select: {
+            id: true,
+            name: true,
+            website: true,
+            industry: true,
+            status: true,
+          },
+        },
+        deals: {
+          select: {
+            id: true,
+            title: true,
+            value: true,
+            stage: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
+        },
+        activities: {
+          orderBy: {
+            createdAt: "desc",
+          },
+          take: 20,
+        },
+        notes: {
+          orderBy: {
+            createdAt: "desc",
+          },
+        },
       },
     });
 
@@ -38,7 +67,22 @@ export async function PUT(
   try {
     const { id } = await params;
     const body = await request.json();
-    const { firstName, lastName, email, phone, jobTitle, source, status, companyId } = body;
+    const {
+      firstName,
+      lastName,
+      email,
+      personalEmail,
+      mobile,
+      directPhone,
+      jobTitle,
+      department,
+      linkedIn,
+      isDecisionMaker,
+      source,
+      status,
+      lastContactedAt,
+      companyId,
+    } = body;
 
     const contact = await prisma.contact.update({
       where: { id },
@@ -46,17 +90,52 @@ export async function PUT(
         ...(firstName && { firstName }),
         ...(lastName && { lastName }),
         ...(email !== undefined && { email }),
-        ...(phone !== undefined && { phone }),
+        ...(personalEmail !== undefined && { personalEmail }),
+        ...(mobile !== undefined && { mobile }),
+        ...(directPhone !== undefined && { directPhone }),
         ...(jobTitle !== undefined && { jobTitle }),
+        ...(department !== undefined && { department }),
+        ...(linkedIn !== undefined && { linkedIn }),
+        ...(isDecisionMaker !== undefined && { isDecisionMaker }),
         ...(source !== undefined && { source }),
         ...(status && { status }),
+        ...(lastContactedAt !== undefined && { lastContactedAt }),
         ...(companyId !== undefined && { companyId }),
       },
       include: {
-        company: true,
-        deals: true,
-        activities: true,
-        notes: true,
+        company: {
+          select: {
+            id: true,
+            name: true,
+            website: true,
+            industry: true,
+            status: true,
+          },
+        },
+        deals: {
+          select: {
+            id: true,
+            title: true,
+            value: true,
+            stage: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
+        },
+        activities: {
+          orderBy: {
+            createdAt: "desc",
+          },
+          take: 20,
+        },
+        notes: {
+          orderBy: {
+            createdAt: "desc",
+          },
+        },
       },
     });
 

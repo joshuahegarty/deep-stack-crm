@@ -10,10 +10,47 @@ export async function GET(
     const company = await prisma.company.findUnique({
       where: { id },
       include: {
-        contacts: true,
-        deals: true,
-        activities: true,
-        notes: true,
+        contacts: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            mobile: true,
+            jobTitle: true,
+            isDecisionMaker: true,
+            status: true,
+          },
+        },
+        deals: {
+          select: {
+            id: true,
+            title: true,
+            value: true,
+            stage: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
+        },
+        activities: {
+          orderBy: {
+            createdAt: "desc",
+          },
+        },
+        notes: {
+          orderBy: {
+            createdAt: "desc",
+          },
+        },
+        _count: {
+          select: {
+            contacts: true,
+            deals: true,
+          },
+        },
       },
     });
 
@@ -40,14 +77,24 @@ export async function PUT(
     const body = await request.json();
     const {
       name,
+      tradingName,
+      registrationNumber,
+      vatNumber,
       website,
+      linkedIn,
       industry,
+      annualRevenue,
       size,
-      address,
+      mainPhone,
+      mainEmail,
+      addressLine1,
+      addressLine2,
       city,
+      county,
       postcode,
       country,
-      phone,
+      status,
+      source,
       description,
     } = body;
 
@@ -55,21 +102,68 @@ export async function PUT(
       where: { id },
       data: {
         ...(name && { name }),
+        ...(tradingName !== undefined && { tradingName }),
+        ...(registrationNumber !== undefined && { registrationNumber }),
+        ...(vatNumber !== undefined && { vatNumber }),
         ...(website !== undefined && { website }),
+        ...(linkedIn !== undefined && { linkedIn }),
         ...(industry !== undefined && { industry }),
+        ...(annualRevenue !== undefined && { annualRevenue }),
         ...(size !== undefined && { size }),
-        ...(address !== undefined && { address }),
+        ...(mainPhone !== undefined && { mainPhone }),
+        ...(mainEmail !== undefined && { mainEmail }),
+        ...(addressLine1 !== undefined && { addressLine1 }),
+        ...(addressLine2 !== undefined && { addressLine2 }),
         ...(city !== undefined && { city }),
+        ...(county !== undefined && { county }),
         ...(postcode !== undefined && { postcode }),
         ...(country !== undefined && { country }),
-        ...(phone !== undefined && { phone }),
+        ...(status !== undefined && { status }),
+        ...(source !== undefined && { source }),
         ...(description !== undefined && { description }),
       },
       include: {
-        contacts: true,
-        deals: true,
-        activities: true,
-        notes: true,
+        contacts: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            mobile: true,
+            jobTitle: true,
+            isDecisionMaker: true,
+            status: true,
+          },
+        },
+        deals: {
+          select: {
+            id: true,
+            title: true,
+            value: true,
+            stage: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
+        },
+        activities: {
+          orderBy: {
+            createdAt: "desc",
+          },
+        },
+        notes: {
+          orderBy: {
+            createdAt: "desc",
+          },
+        },
+        _count: {
+          select: {
+            contacts: true,
+            deals: true,
+          },
+        },
       },
     });
 

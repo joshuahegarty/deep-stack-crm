@@ -1,15 +1,21 @@
 // Contact Types
-export type ContactStatus = "ACTIVE" | "INACTIVE" | "LEAD" | "CUSTOMER" | "CHURNED";
+export type ContactStatus = "LEAD" | "ACTIVE" | "CUSTOMER" | "INACTIVE" | "CHURNED" | "DO_NOT_CONTACT";
 
 export interface Contact {
   id: string;
   firstName: string;
   lastName: string;
   email?: string;
-  phone?: string;
+  personalEmail?: string;
+  mobile?: string;
+  directPhone?: string;
   jobTitle?: string;
+  department?: string;
+  linkedIn?: string;
+  isDecisionMaker: boolean;
   status: ContactStatus;
   source?: string;
+  lastContactedAt?: string;
   companyId?: string;
   ownerId: string;
   createdAt: string;
@@ -19,25 +25,41 @@ export interface Contact {
 }
 
 // Company Types
-export type CompanySize = "SOLE_TRADER" | "SMALL" | "MEDIUM" | "LARGE" | "ENTERPRISE";
+export type CompanySize = "SOLE_TRADER" | "MICRO" | "SMALL" | "MEDIUM" | "LARGE" | "ENTERPRISE";
+export type CompanyStatus = "PROSPECT" | "QUALIFIED" | "ACTIVE_CUSTOMER" | "INACTIVE" | "CHURNED" | "DO_NOT_CONTACT";
+export type AnnualRevenue = "UNDER_100K" | "FROM_100K_TO_500K" | "FROM_500K_TO_1M" | "FROM_1M_TO_5M" | "FROM_5M_TO_10M" | "FROM_10M_TO_50M" | "OVER_50M";
 
 export interface Company {
   id: string;
   name: string;
+  tradingName?: string;
+  registrationNumber?: string;
+  vatNumber?: string;
   website?: string;
+  linkedIn?: string;
   industry?: string;
+  annualRevenue?: AnnualRevenue;
   size?: CompanySize;
-  address?: string;
+  mainPhone?: string;
+  mainEmail?: string;
+  addressLine1?: string;
+  addressLine2?: string;
   city?: string;
+  county?: string;
   postcode?: string;
   country?: string;
-  phone?: string;
+  status: CompanyStatus;
+  source?: string;
   description?: string;
   ownerId: string;
   createdAt: string;
   updatedAt: string;
   owner?: User;
   contacts?: Contact[];
+  _count?: {
+    contacts?: number;
+    deals?: number;
+  };
 }
 
 // Deal Types

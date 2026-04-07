@@ -40,16 +40,23 @@ model User {
 // ─── Contacts ─────────────────────────────────────────────────────────────────
 
 model Contact {
-  id          String        @id @default(uuid())
-  firstName   String
-  lastName    String
-  email       String?
-  phone       String?
-  jobTitle    String?
-  source      String?       // e.g. "GHL", "Website", "Referral", "LinkedIn"
-  status      ContactStatus @default(ACTIVE)
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  id              String        @id @default(uuid())
+  firstName       String
+  lastName        String
+  email           String?       // Work email
+  personalEmail   String?       // Personal/alternative email
+  mobile          String?       // Mobile number
+  directPhone     String?       // Direct office line
+  jobTitle        String?
+  department      String?
+  linkedIn        String?
+  isDecisionMaker Boolean       @default(false)
+  // CRM fields
+  status          ContactStatus @default(LEAD)
+  source          String?       // e.g. "GHL", "Website", "Referral", "LinkedIn"
+  lastContactedAt DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
   // Relations
   company     Company?  @relation(fields: [companyId], references: [id])
@@ -63,33 +70,47 @@ model Contact {
   @@index([ownerId])
   @@index([companyId])
   @@index([email])
+  @@index([status])
   @@map("contacts")
 }
 
 enum ContactStatus {
-  ACTIVE
-  INACTIVE
   LEAD
+  ACTIVE
   CUSTOMER
+  INACTIVE
   CHURNED
+  DO_NOT_CONTACT
 }
 
 // ─── Companies ────────────────────────────────────────────────────────────────
 
 model Company {
-  id          String       @id @default(uuid())
-  name        String
-  website     String?
-  industry    String?
-  size        CompanySize?
-  address     String?
-  city        String?
-  postcode    String?
-  country     String?      @default("United Kingdom")
-  phone       String?
-  description String?
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  id                  String        @id @default(uuid())
+  name                String
+  tradingName         String?       // Some businesses trade under a different name
+  registrationNumber  String?       // Companies House number
+  vatNumber           String?
+  website             String?
+  linkedIn            String?
+  industry            String?
+  annualRevenue       AnnualRevenue?
+  size                CompanySize?
+  mainPhone           String?
+  mainEmail           String?       // General company email e.g. info@
+  // UK address
+  addressLine1        String?
+  addressLine2        String?
+  city                String?
+  county              String?
+  postcode            String?
+  country             String        @default("United Kingdom")
+  // CRM fields
+  status              CompanyStatus @default(PROSPECT)
+  source              String?       // e.g. "GHL", "Website", "Referral", "LinkedIn", "Cold Outreach"
+  description         String?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
 
   // Relations
   owner       User      @relation(fields: [ownerId], references: [id])
@@ -101,15 +122,36 @@ model Company {
 
   @@index([ownerId])
   @@index([name])
+  @@index([status])
   @@map("companies")
 }
 
+enum CompanyStatus {
+  PROSPECT
+  QUALIFIED
+  ACTIVE_CUSTOMER
+  INACTIVE
+  CHURNED
+  DO_NOT_CONTACT
+}
+
 enum CompanySize {
-  SOLE_TRADER
-  SMALL        // 2-10
-  MEDIUM       // 11-50
-  LARGE        // 51-200
-  ENTERPRISE   // 200+
+  SOLE_TRADER     // 1
+  MICRO           // 2-9
+  SMALL           // 10-49
+  MEDIUM          // 50-249
+  LARGE           // 250-999
+  ENTERPRISE      // 1000+
+}
+
+enum AnnualRevenue {
+  UNDER_100K        // Under £100k
+  FROM_100K_TO_500K // £100k - £500k
+  FROM_500K_TO_1M   // £500k - £1M
+  FROM_1M_TO_5M     // £1M - £5M
+  FROM_5M_TO_10M    // £5M - £10M
+  FROM_10M_TO_50M   // £10M - £50M
+  OVER_50M          // Over £50M
 }
 
 // ─── Deals / Pipeline ─────────────────────────────────────────────────────────
