@@ -389,27 +389,20 @@ export default function NewCompanyPage() {
     setError(null);
 
     try {
-      // Convert empty strings to undefined so the API can treat them as null
-      const orUndef = (val: string) => val.trim() || undefined;
-      const payload = {
-        ...formData,
-        tradingName: orUndef(formData.tradingName),
-        industry: orUndef(formData.industry),
-        size: orUndef(formData.size),
-        annualRevenue: orUndef(formData.annualRevenue),
-        website: orUndef(formData.website),
-        linkedIn: orUndef(formData.linkedIn),
-        addressLine2: orUndef(formData.addressLine2),
-        county: orUndef(formData.county),
-        description: orUndef(formData.description),
-        registrationNumber: orUndef(formData.registrationNumber),
-        vatNumber: orUndef(formData.vatNumber),
-        leadPriority: orUndef(formData.leadPriority),
-        competitorPricing: orUndef(formData.competitorPricing),
-        parcelsPerWeek: formData.parcelsPerWeek || undefined,
-        marginPerShipment: formData.marginPerShipment || undefined,
-        totalWeeklyMargin: formData.totalWeeklyMargin || undefined,
-      };
+      // Build a clean payload: strip empty strings so they don't reach Prisma
+      const payload: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(formData)) {
+        // Keep arrays and non-empty strings
+        if (Array.isArray(value)) {
+          if (value.length > 0) payload[key] = value;
+        } else if (typeof value === "string" && value.trim() !== "") {
+          payload[key] = value.trim();
+        }
+      }
+      // Convert numeric string fields to numbers
+      if (payload.parcelsPerWeek) payload.parcelsPerWeek = parseInt(String(payload.parcelsPerWeek));
+      if (payload.marginPerShipment) payload.marginPerShipment = parseFloat(String(payload.marginPerShipment));
+      if (payload.totalWeeklyMargin) payload.totalWeeklyMargin = parseFloat(String(payload.totalWeeklyMargin));
 
       const res = await fetch("/api/companies", {
         method: "POST",
