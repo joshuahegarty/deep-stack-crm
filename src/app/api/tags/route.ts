@@ -36,7 +36,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    let tag = await prisma.tag.findUnique({ where: { name } });
+    let tag = await prisma.tag.findFirst({
+      where: { name: { equals: name, mode: "insensitive" } },
+    });
     if (!tag) {
       tag = await prisma.tag.create({
         data: { name, colour: colour || "#6366f1" },

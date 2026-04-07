@@ -134,26 +134,35 @@ export async function POST(request: NextRequest) {
       data.annualRevenue = annualRevenue.trim();
     }
 
-    // Handle tags — find or create each tag, then link via CompanyTag
-    if (tags && Array.isArray(tags) && tags.length > 0) {
-      const tagLinks = await Promise.all(
-        (tags as string[]).map(async (tagName: string) => {
-          let tag = await prisma.tag.findUnique({
-            where: { name: tagName },
-          });
-          if (!tag) {
-            tag = await prisma.tag.create({
-              data: { name: tagName },
-            });
-          }
-          return { tagId: tag.id };
-        })
-      );
-      data.tags = { create: tagLinks };
-    }
-
+    // Create company first (without tags)
     const company = await prisma.company.create({
       data: data as Parameters<typeof prisma.company.create>[0]["data"],
+    });
+
+    // Then handle tags separately — find or create each, then link
+    if (tags && Array.isArray(tags) && tags.length > 0) {
+      for (const tagName of tags as string[]) {
+        const trimmed = tagName.trim();
+        if (!trimmed) continue;
+
+        // Find existing tag by name
+        const existing = await prisma.tag.findFirst({
+          where: { name: { equals: trimmed, mode: "insensitive" } },
+        });
+
+        const tagId = existing
+          ? existing.id
+          : (await prisma.tag.create({ data: { name: trimmed } })).id;
+
+        await prisma.companyTag.create({
+          data: { companyId: company.id, tagId },
+        });
+      }
+    }
+
+    // Re-fetch with tags included
+    const result = await prisma.company.findFirst({
+      where: { id: company.id },
       include: {
         tags: {
           include: {
@@ -163,7 +172,7 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    return NextResponse.json(company, { status: 201 });
+    return NextResponse.json(result, { status: 201 });
   } catch (error) {
     console.error("Error creating company:", error);
     const message = error instanceof Error ? error.message : "Failed to create company";
