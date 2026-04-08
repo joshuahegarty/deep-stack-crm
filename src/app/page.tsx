@@ -235,12 +235,68 @@ function FunnelBar({ stage, maxCount, colourIndex }: { stage: FunnelStage; maxCo
 // TAB: SALES
 // ═══════════════════════════════════════════════════════════════════════════════
 
+function DealListTable({ deals, colour, title }: {
+  deals: Array<{ companyName: string; value: number }>;
+  colour?: string;
+  title: string;
+}) {
+  if (deals.length === 0) {
+    return <p className="text-slate-400 text-center py-2">No deals</p>;
+  }
+  return (
+    <>
+      <h4 className="font-semibold text-sm mb-2" style={{ color: colour || "#818cf8" }}>{title}</h4>
+      <table className="w-full">
+        <thead>
+          <tr className="text-slate-400">
+            <th className="text-left pb-1.5 font-medium">Business</th>
+            <th className="text-right pb-1.5 font-medium">Margin</th>
+          </tr>
+        </thead>
+        <tbody>
+          {deals.map((d, i) => (
+            <tr key={i} className="border-t border-slate-700">
+              <td className="py-1 pr-3">{d.companyName}</td>
+              <td className="py-1 text-right whitespace-nowrap">
+                {d.value > 0 ? `£${d.value.toLocaleString("en-GB", { maximumFractionDigits: 0 })}` : "—"}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
 function SalesTab({ data }: { data: DashboardData }) {
   // Reverse funnel: Go Live at top, Inbound at bottom — money-making stages first
   const reversedStages = [...data.funnelStages].reverse();
   const maxCount = Math.max(...data.funnelStages.map((s) => s.count), 1);
   const compPct = data.dataCompleteness.percentage;
   const compColour = compPct >= 90 ? "#22c55e" : compPct >= 70 ? "#f59e0b" : "#ef4444";
+
+  // Classify funnel stages into pipeline vs onboarding (matching API logic)
+  const onboardingKeywords = ["assigned to onboarding", "go live date set", "go live"];
+  const onboardingStages = data.funnelStages.filter((s) =>
+    onboardingKeywords.some((kw) => s.name.toLowerCase().includes(kw))
+  );
+  const pipelineStages = data.funnelStages.filter((s) =>
+    !onboardingKeywords.some((kw) => s.name.toLowerCase().includes(kw))
+  );
+
+  const allDeals = data.funnelStages.flatMap((s) => s.deals.map((d) => ({ companyName: d.companyName, value: d.value })));
+  const pipelineDeals = pipelineStages.flatMap((s) => s.deals.map((d) => ({ companyName: d.companyName, value: d.value })));
+  const onboardingDeals = onboardingStages.flatMap((s) => s.deals.map((d) => ({ companyName: d.companyName, value: d.value })));
+
+  // Won/lost deals from lead sources
+  const wonDeals: Array<{ companyName: string; value: number }> = [];
+  const lostDeals: Array<{ companyName: string; value: number }> = [];
+  data.leadSources.forEach((ls) => {
+    ls.deals.forEach((d) => {
+      if (d.isWon) wonDeals.push({ companyName: d.companyName, value: d.value });
+      if (d.isLost) lostDeals.push({ companyName: d.companyName, value: d.value });
+    });
+  });
 
   return (
     <>
@@ -250,43 +306,37 @@ function SalesTab({ data }: { data: DashboardData }) {
           sub={`${data.pipelineCount} pipeline · ${data.onboardingCount} onboarding`}
           icon={<Target className="w-6 h-6" />}
         >
-          <h4 className="font-semibold text-indigo-400 mb-2">All Open Opportunities</h4>
-          <p className="text-slate-300">{data.pipelineCount} in pipeline, {data.onboardingCount} in onboarding</p>
+          <DealListTable deals={allDeals} title={`All Open Deals (${allDeals.length})`} colour="#818cf8" />
         </KpiCard>
 
         <KpiCard label="Pipeline Margin"
           value={`£${data.pipelineMargin.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`}
           sub={`${data.pipelineCount} active leads`}
           icon={<PoundSterling className="w-6 h-6" />}
-        />
+        >
+          <DealListTable deals={pipelineDeals} title={`Pipeline Deals (${pipelineDeals.length})`} colour="#3b82f6" />
+        </KpiCard>
 
         <KpiCard label="Onboarding Margin"
           value={`£${data.onboardingMargin.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`}
           sub={`${data.onboardingCount} moved to onboarding`}
           icon={<TrendingUp className="w-6 h-6" />}
-        />
+        >
+          <DealListTable deals={onboardingDeals} title={`Onboarding Deals (${onboardingDeals.length})`} colour="#22c55e" />
+        </KpiCard>
 
         <KpiCard label="Win Rate" value={`${data.winRate.toFixed(1)}%`}
           sub={`${data.wonCount} won vs ${data.lostCount} lost`}
           icon={<Trophy className="w-6 h-6" />}
         >
-          <h4 className="font-semibold text-indigo-400 mb-2">Win vs Lost</h4>
-          <div className="flex gap-4 mt-2">
-            <div className="flex items-center gap-1.5">
-              <div className="w-3 h-3 rounded-full bg-green-500" />
-              <span>Won: {data.wonCount}</span>
+          {wonDeals.length > 0 && <DealListTable deals={wonDeals} title={`Won (${wonDeals.length})`} colour="#22c55e" />}
+          {lostDeals.length > 0 && (
+            <div className={wonDeals.length > 0 ? "mt-3 pt-3 border-t border-slate-700" : ""}>
+              <DealListTable deals={lostDeals} title={`Lost (${lostDeals.length})`} colour="#ef4444" />
             </div>
-            <div className="flex items-center gap-1.5">
-              <div className="w-3 h-3 rounded-full bg-red-500" />
-              <span>Lost: {data.lostCount}</span>
-            </div>
-          </div>
-          {(data.wonCount > 0 || data.lostCount > 0) && (
-            <div className="mt-3 h-3 rounded-full bg-red-500 overflow-hidden flex">
-              <div className="h-full bg-green-500 transition-all"
-                style={{ width: `${(data.wonCount / (data.wonCount + data.lostCount)) * 100}%` }}
-              />
-            </div>
+          )}
+          {wonDeals.length === 0 && lostDeals.length === 0 && (
+            <p className="text-slate-400 text-center py-2">No decided deals yet</p>
           )}
         </KpiCard>
 
@@ -294,7 +344,9 @@ function SalesTab({ data }: { data: DashboardData }) {
           value={`£${data.avgDealMargin.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`}
           sub={`from ${data.onboardingCount} onboarded`}
           icon={<BarChart3 className="w-6 h-6" />}
-        />
+        >
+          <DealListTable deals={onboardingDeals} title={`Onboarded Deals (${onboardingDeals.length})`} colour="#8b5cf6" />
+        </KpiCard>
 
         <KpiCard label="Data Completeness" value={`${compPct}%`}
           sub={`${data.dataCompleteness.complete} of ${data.dataCompleteness.total} fully complete`}
