@@ -132,16 +132,16 @@ function KpiCard({
   const [showTooltip, setShowTooltip] = useState(false);
   return (
     <div
-      className="relative bg-white rounded-lg border border-slate-200 px-4 py-3 shadow-sm hover:shadow-md transition-shadow cursor-default"
+      className="relative bg-white rounded-lg border border-slate-200 px-5 py-4 shadow-sm hover:shadow-md transition-shadow cursor-default"
       style={borderColour ? { borderColor: borderColour } : undefined}
       onMouseEnter={() => setShowTooltip(true)}
       onMouseLeave={() => setShowTooltip(false)}
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5 truncate">{label}</p>
-          <p className="text-xl font-bold text-slate-900 leading-tight">{value}</p>
-          <p className="text-[10px] text-slate-500 mt-0.5 truncate">{sub}</p>
+          <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1 truncate">{label}</p>
+          <p className="text-2xl font-bold text-slate-900 leading-tight">{value}</p>
+          <p className="text-[11px] text-slate-500 mt-1 truncate">{sub}</p>
         </div>
         <div className="text-slate-300 flex-shrink-0">{icon}</div>
       </div>
@@ -224,6 +224,8 @@ function FunnelBar({ stage, maxCount, colourIndex }: { stage: FunnelStage; maxCo
 // ═══════════════════════════════════════════════════════════════════════════════
 
 function SalesTab({ data }: { data: DashboardData }) {
+  // Reverse funnel: Go Live at top, Inbound at bottom — money-making stages first
+  const reversedStages = [...data.funnelStages].reverse();
   const maxCount = Math.max(...data.funnelStages.map((s) => s.count), 1);
   const compPct = data.dataCompleteness.percentage;
   const compColour = compPct >= 90 ? "#22c55e" : compPct >= 70 ? "#f59e0b" : "#ef4444";
@@ -325,9 +327,13 @@ function SalesTab({ data }: { data: DashboardData }) {
           <h2 className="text-sm font-semibold text-slate-900">Pipeline Funnel</h2>
         </div>
         <div className="px-5 py-3 space-y-1.5">
-          {data.funnelStages.map((stage, i) => (
-            <FunnelBar key={stage.id} stage={stage} maxCount={maxCount} colourIndex={i} />
-          ))}
+          {reversedStages.map((stage) => {
+            // Use original index for consistent rainbow colours per stage
+            const originalIndex = data.funnelStages.findIndex((s) => s.id === stage.id);
+            return (
+              <FunnelBar key={stage.id} stage={stage} maxCount={maxCount} colourIndex={originalIndex} />
+            );
+          })}
         </div>
       </div>
 
