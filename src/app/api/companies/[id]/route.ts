@@ -34,6 +34,7 @@ export async function GET(
             id: true,
             title: true,
             value: true,
+            demoCompleted: true,
             stage: {
               select: {
                 id: true,
@@ -204,6 +205,7 @@ export async function PUT(
             id: true,
             title: true,
             value: true,
+            demoCompleted: true,
             stage: {
               select: {
                 id: true,

@@ -22,6 +22,7 @@ import {
   Sparkles,
   Check,
   AlertTriangle,
+  ChevronDown,
 } from "lucide-react";
 import { format } from "date-fns";
 
@@ -41,6 +42,7 @@ interface Deal {
   id: string;
   title: string;
   value?: number;
+  demoCompleted: "NOT_SET" | "YES" | "NO" | "SKIPPED";
   stage: {
     id: string;
     name: string;
@@ -154,7 +156,6 @@ export default function CompanyDetailPage() {
     setEnrichResult(null);
 
     try {
-      // Step 1: fetch enrichment data
       const enrichRes = await fetch("/api/companies/enrich", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -164,8 +165,6 @@ export default function CompanyDetailPage() {
       if (!enrichRes.ok) throw new Error(enrichJson.error || "Enrichment failed");
 
       const data = enrichJson.data;
-
-      // Step 2: build a patch of only the fields that are currently empty on the company
       const patch: Record<string, unknown> = {};
       const tryPatch = (field: keyof Company, value: unknown) => {
         if (!value) return;
@@ -195,7 +194,6 @@ export default function CompanyDetailPage() {
         return;
       }
 
-      // Step 3: PATCH the company record
       const updateRes = await fetch(`/api/companies/${companyId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -211,6 +209,29 @@ export default function CompanyDetailPage() {
       setEnrichResult({ success: false, message: err instanceof Error ? err.message : "Enrichment failed" });
     } finally {
       setEnriching(false);
+    }
+  };
+
+  const handleDemoStatusChange = async (dealId: string, newStatus: string) => {
+    try {
+      const res = await fetch(`/api/deals/${dealId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ demoCompleted: newStatus }),
+      });
+      if (!res.ok) throw new Error("Failed to update demo status");
+      // Update local state
+      setCompany((prev) => {
+        if (!prev || !prev.deals) return prev;
+        return {
+          ...prev,
+          deals: prev.deals.map((d) =>
+            d.id === dealId ? { ...d, demoCompleted: newStatus as Deal["demoCompleted"] } : d
+          ),
+        };
+      });
+    } catch (err) {
+      console.error("Error updating demo status:", err);
     }
   };
 
@@ -266,6 +287,28 @@ export default function CompanyDetailPage() {
     }
   };
 
+  const getDemoStatusColour = (status: string): string => {
+    switch (status) {
+      case "YES":
+        return "text-green-700 bg-green-50 border-green-200";
+      case "NO":
+        return "text-red-700 bg-red-50 border-red-200";
+      case "SKIPPED":
+        return "text-amber-700 bg-amber-50 border-amber-200";
+      default:
+        return "text-slate-600 bg-slate-50 border-slate-200";
+    }
+  };
+
+  const getDemoStatusLabel = (status: string): string => {
+    switch (status) {
+      case "YES": return "Yes";
+      case "NO": return "No";
+      case "SKIPPED": return "Skipped";
+      default: return "Not Set";
+    }
+  };
+
   const getActivityIcon = (type: string) => {
     const iconMap: Record<string, React.ReactNode> = {
       CALL: <Phone className="w-4 h-4" />,
@@ -280,10 +323,8 @@ export default function CompanyDetailPage() {
 
   const sortedContacts = (contacts: Contact[]) => {
     return [...contacts].sort((a, b) => {
-      // Primary contacts first
       if (a.isPrimaryContact && !b.isPrimaryContact) return -1;
       if (!a.isPrimaryContact && b.isPrimaryContact) return 1;
-      // Then decision makers
       if (a.isDecisionMaker && !b.isDecisionMaker) return -1;
       if (!a.isDecisionMaker && b.isDecisionMaker) return 1;
       return `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`);
@@ -335,7 +376,7 @@ export default function CompanyDetailPage() {
 
   return (
     <div>
-      <PageHeader title={company.name} />
+      <PageHeader title={company.name} subtitle={company.tradingName || undefined} />
 
       <div className="p-8">
         <div className="flex items-center justify-between mb-6">
@@ -379,26 +420,18 @@ export default function CompanyDetailPage() {
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Left Column (2/3 width) */}
+          {/* ══════════ Left / Middle Column (2/3) ══════════ */}
           <div className="lg:col-span-2 space-y-6">
-            {/* Company Header Card */}
+
+            {/* Company Overview Card — consolidated info */}
             <div className="bg-white rounded-lg border border-slate-200 p-8">
-              <div className="mb-4">
-                <h1 className="text-3xl font-bold text-slate-900 mb-1">
-                  {company.name}
-                </h1>
-                {company.tradingName && (
-                  <p className="text-slate-500 text-sm">{company.tradingName}</p>
-                )}
-              </div>
-              <div className="flex items-center gap-3 mb-4 flex-wrap">
+              {/* Status badges row */}
+              <div className="flex items-center gap-3 mb-5 flex-wrap">
                 <Badge variant={getStatusVariant(company.status)}>
                   {company.status.replace(/_/g, " ")}
                 </Badge>
                 {company.leadPriority && (
-                  <span
-                    className={`inline-block px-3 py-1 rounded-full text-sm font-medium border ${getPriorityColour(company.leadPriority)}`}
-                  >
+                  <span className={`inline-block px-3 py-1 rounded-full text-sm font-medium border ${getPriorityColour(company.leadPriority)}`}>
                     {company.leadPriority} Priority
                   </span>
                 )}
@@ -411,7 +444,7 @@ export default function CompanyDetailPage() {
 
               {/* Tags */}
               {company.tags && company.tags.length > 0 && (
-                <div className="flex flex-wrap gap-2 mb-6">
+                <div className="flex flex-wrap gap-2 mb-5">
                   {company.tags.map((ct) => (
                     <span
                       key={ct.id}
@@ -424,58 +457,116 @@ export default function CompanyDetailPage() {
                 </div>
               )}
 
-              <div className="space-y-4">
+              {/* Description */}
+              {company.description && (
+                <p className="text-slate-700 mb-5">{company.description}</p>
+              )}
+
+              {/* Contact & links row */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3 mb-5">
                 {company.website && (
                   <div className="flex items-center gap-3">
-                    <Globe className="w-5 h-5 text-slate-400 flex-shrink-0" />
-                    <a
-                      href={company.website}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-indigo-600 hover:text-indigo-700 break-all"
-                    >
+                    <Globe className="w-4 h-4 text-slate-400 flex-shrink-0" />
+                    <a href={company.website} target="_blank" rel="noopener noreferrer"
+                      className="text-indigo-600 hover:text-indigo-700 text-sm truncate">
                       {company.website}
+                    </a>
+                  </div>
+                )}
+                {company.linkedIn && (
+                  <div className="flex items-center gap-3">
+                    <ExternalLink className="w-4 h-4 text-slate-400 flex-shrink-0" />
+                    <a href={company.linkedIn} target="_blank" rel="noopener noreferrer"
+                      className="text-indigo-600 hover:text-indigo-700 text-sm">
+                      LinkedIn Profile
                     </a>
                   </div>
                 )}
                 {company.mainPhone && (
                   <div className="flex items-center gap-3">
-                    <Phone className="w-5 h-5 text-slate-400 flex-shrink-0" />
-                    <a
-                      href={`tel:${company.mainPhone}`}
-                      className="text-slate-900 hover:text-indigo-600"
-                    >
+                    <Phone className="w-4 h-4 text-slate-400 flex-shrink-0" />
+                    <a href={`tel:${company.mainPhone}`} className="text-slate-900 hover:text-indigo-600 text-sm">
                       {company.mainPhone}
                     </a>
                   </div>
                 )}
                 {company.mainEmail && (
                   <div className="flex items-center gap-3">
-                    <Mail className="w-5 h-5 text-slate-400 flex-shrink-0" />
-                    <a
-                      href={`mailto:${company.mainEmail}`}
-                      className="text-slate-900 hover:text-indigo-600"
-                    >
+                    <Mail className="w-4 h-4 text-slate-400 flex-shrink-0" />
+                    <a href={`mailto:${company.mainEmail}`} className="text-slate-900 hover:text-indigo-600 text-sm">
                       {company.mainEmail}
                     </a>
                   </div>
                 )}
               </div>
+
+              {/* Details grid */}
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-5 border-t border-slate-200">
+                <div>
+                  <p className="text-xs text-slate-500 mb-0.5">Size</p>
+                  <p className="text-sm font-medium text-slate-900">{getSizeLabel(company.size)}</p>
+                </div>
+                {company.annualRevenue && (
+                  <div>
+                    <p className="text-xs text-slate-500 mb-0.5">Revenue</p>
+                    <p className="text-sm font-medium text-slate-900">{getRevenueLabel(company.annualRevenue)}</p>
+                  </div>
+                )}
+                {company.source && (
+                  <div>
+                    <p className="text-xs text-slate-500 mb-0.5">Lead Source</p>
+                    <p className="text-sm font-medium text-slate-900">{company.source}</p>
+                  </div>
+                )}
+                {company.owner && (
+                  <div>
+                    <p className="text-xs text-slate-500 mb-0.5">Owner</p>
+                    <p className="text-sm font-medium text-slate-900">{company.owner.name}</p>
+                  </div>
+                )}
+                <div>
+                  <p className="text-xs text-slate-500 mb-0.5">Created</p>
+                  <p className="text-sm font-medium text-slate-900">{format(new Date(company.createdAt), "d MMM yyyy")}</p>
+                </div>
+                {company.registrationNumber && (
+                  <div>
+                    <p className="text-xs text-slate-500 mb-0.5">Co. House No.</p>
+                    <p className="text-sm font-medium text-slate-900">{company.registrationNumber}</p>
+                  </div>
+                )}
+                {company.vatNumber && (
+                  <div>
+                    <p className="text-xs text-slate-500 mb-0.5">VAT Number</p>
+                    <p className="text-sm font-medium text-slate-900">{company.vatNumber}</p>
+                  </div>
+                )}
+              </div>
+
+              {/* Address */}
+              {(company.addressLine1 || company.city || company.postcode) && (
+                <div className="pt-5 mt-5 border-t border-slate-200">
+                  <p className="text-xs text-slate-500 mb-1">Address</p>
+                  <p className="text-sm text-slate-900">
+                    {company.addressLine1 && <>{company.addressLine1}<br /></>}
+                    {company.addressLine2 && <>{company.addressLine2}<br /></>}
+                    {company.city}{company.county && ` ${company.county}`}{company.postcode && ` ${company.postcode}`}
+                    {company.country && <><br />{company.country}</>}
+                  </p>
+                </div>
+              )}
             </div>
 
-            {/* Ecommerce Platforms Card */}
+            {/* Ecommerce Platforms */}
             {company.ecommercePlatforms && company.ecommercePlatforms.length > 0 && (
-              <div className="bg-white rounded-lg border border-slate-200 p-8">
-                <h2 className="text-lg font-semibold text-slate-900 mb-4 flex items-center gap-2">
-                  <Package className="w-5 h-5 text-slate-400" />
+              <div className="bg-white rounded-lg border border-slate-200 p-6">
+                <h2 className="text-base font-semibold text-slate-900 mb-3 flex items-center gap-2">
+                  <Package className="w-4 h-4 text-slate-400" />
                   Ecommerce Platforms
                 </h2>
                 <div className="flex flex-wrap gap-2">
                   {company.ecommercePlatforms.map((platform) => (
-                    <span
-                      key={platform}
-                      className="inline-block px-3 py-1.5 bg-purple-50 text-purple-700 rounded-full text-sm font-medium"
-                    >
+                    <span key={platform}
+                      className="inline-block px-3 py-1.5 bg-purple-50 text-purple-700 rounded-full text-sm font-medium">
                       {platform}
                     </span>
                   ))}
@@ -483,27 +574,22 @@ export default function CompanyDetailPage() {
               </div>
             )}
 
-            {/* Shipping Profile Card */}
-            {(company.currentCouriers?.length ||
-              company.parcelsPerWeek ||
-              company.marginPerShipment ||
-              company.totalWeeklyMargin ||
-              company.competitorPricing) && (
-              <div className="bg-white rounded-lg border border-slate-200 p-8">
-                <h2 className="text-lg font-semibold text-slate-900 mb-6 flex items-center gap-2">
-                  <Truck className="w-5 h-5 text-slate-400" />
+            {/* Shipping Profile */}
+            {(company.currentCouriers?.length || company.parcelsPerWeek ||
+              company.marginPerShipment || company.totalWeeklyMargin || company.competitorPricing) && (
+              <div className="bg-white rounded-lg border border-slate-200 p-6">
+                <h2 className="text-base font-semibold text-slate-900 mb-4 flex items-center gap-2">
+                  <Truck className="w-4 h-4 text-slate-400" />
                   Shipping Profile
                 </h2>
 
                 {company.currentCouriers && company.currentCouriers.length > 0 && (
-                  <div className="mb-6">
+                  <div className="mb-4">
                     <p className="text-sm text-slate-600 mb-2">Current Couriers</p>
                     <div className="flex flex-wrap gap-2">
                       {company.currentCouriers.map((courier) => (
-                        <span
-                          key={courier}
-                          className="inline-block px-3 py-1.5 bg-blue-50 text-blue-700 rounded-full text-sm font-medium"
-                        >
+                        <span key={courier}
+                          className="inline-block px-3 py-1.5 bg-blue-50 text-blue-700 rounded-full text-sm font-medium">
                           {courier}
                         </span>
                       ))}
@@ -511,7 +597,7 @@ export default function CompanyDetailPage() {
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
                   {company.parcelsPerWeek !== undefined && company.parcelsPerWeek !== null && (
                     <div className="bg-slate-50 rounded-lg p-4">
                       <p className="text-sm text-slate-600 mb-1">Parcels Per Week</p>
@@ -552,143 +638,23 @@ export default function CompanyDetailPage() {
               </div>
             )}
 
-            {/* About Section Card */}
-            <div className="bg-white rounded-lg border border-slate-200 p-8">
-              <h2 className="text-lg font-semibold text-slate-900 mb-6">
-                About
-              </h2>
-
-              {company.description && (
-                <div className="mb-6 pb-6 border-b border-slate-200">
-                  <p className="text-slate-700">{company.description}</p>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                  <p className="text-sm text-slate-600 mb-1">Company Size</p>
-                  <p className="font-medium text-slate-900">
-                    {getSizeLabel(company.size)}
-                  </p>
-                </div>
-                {company.annualRevenue && (
-                  <div>
-                    <p className="text-sm text-slate-600 mb-1">
-                      Annual Revenue
-                    </p>
-                    <p className="font-medium text-slate-900">
-                      {getRevenueLabel(company.annualRevenue)}
-                    </p>
-                  </div>
-                )}
-                {company.source && (
-                  <div>
-                    <p className="text-sm text-slate-600 mb-1">Lead Source</p>
-                    <p className="font-medium text-slate-900">
-                      {company.source}
-                    </p>
-                  </div>
-                )}
-                {company.owner && (
-                  <div>
-                    <p className="text-sm text-slate-600 mb-1">Owner</p>
-                    <p className="font-medium text-slate-900">
-                      {company.owner.name}
-                    </p>
-                  </div>
-                )}
-                <div>
-                  <p className="text-sm text-slate-600 mb-1">Created</p>
-                  <p className="font-medium text-slate-900">
-                    {format(new Date(company.createdAt), "d MMM yyyy")}
-                  </p>
-                </div>
-              </div>
-
-              {(company.addressLine1 ||
-                company.addressLine2 ||
-                company.city ||
-                company.postcode) && (
-                <div className="mt-6 pt-6 border-t border-slate-200">
-                  <p className="text-sm text-slate-600 mb-2">Address</p>
-                  <p className="text-slate-900">
-                    {company.addressLine1 && <>{company.addressLine1}<br /></>}
-                    {company.addressLine2 && <>{company.addressLine2}<br /></>}
-                    {company.city && <>{company.city}</>}
-                    {company.county && (
-                      <>
-                        {" "}
-                        {company.county}
-                      </>
-                    )}
-                    {company.postcode && (
-                      <>
-                        {" "}
-                        {company.postcode}
-                      </>
-                    )}
-                    <br />
-                    {company.country}
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {/* Registration Card */}
-            {(company.registrationNumber || company.vatNumber) && (
-              <div className="bg-white rounded-lg border border-slate-200 p-8">
-                <h2 className="text-lg font-semibold text-slate-900 mb-4">
-                  Registration
-                </h2>
-                <div className="space-y-4">
-                  {company.registrationNumber && (
-                    <div>
-                      <p className="text-sm text-slate-600 mb-1">
-                        Companies House Number
-                      </p>
-                      <p className="font-medium text-slate-900">
-                        {company.registrationNumber}
-                      </p>
-                    </div>
-                  )}
-                  {company.vatNumber && (
-                    <div>
-                      <p className="text-sm text-slate-600 mb-1">VAT Number</p>
-                      <p className="font-medium text-slate-900">
-                        {company.vatNumber}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Activity Timeline Card */}
-            <div className="bg-white rounded-lg border border-slate-200 p-8">
-              <h2 className="text-lg font-semibold text-slate-900 mb-6">
-                Activity
-              </h2>
-
+            {/* Activity Timeline */}
+            <div className="bg-white rounded-lg border border-slate-200 p-6">
+              <h2 className="text-base font-semibold text-slate-900 mb-4">Activity</h2>
               {company.activities && company.activities.length > 0 ? (
-                <div className="space-y-4">
+                <div className="space-y-3">
                   {company.activities.map((activity) => (
-                    <div
-                      key={activity.id}
-                      className="flex gap-4 pb-4 border-b border-slate-200 last:border-b-0 last:pb-0"
-                    >
+                    <div key={activity.id}
+                      className="flex gap-3 pb-3 border-b border-slate-100 last:border-b-0 last:pb-0">
                       <div className="flex-shrink-0 w-6 h-6 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600">
                         {getActivityIcon(activity.type)}
                       </div>
                       <div className="flex-1">
-                        <p className="font-medium text-slate-900">
-                          {activity.subject}
-                        </p>
+                        <p className="font-medium text-slate-900 text-sm">{activity.subject}</p>
                         {activity.description && (
-                          <p className="text-sm text-slate-600 mt-1">
-                            {activity.description}
-                          </p>
+                          <p className="text-xs text-slate-600 mt-0.5">{activity.description}</p>
                         )}
-                        <p className="text-xs text-slate-500 mt-2">
+                        <p className="text-xs text-slate-500 mt-1">
                           {format(new Date(activity.createdAt), "d MMM yyyy")}
                         </p>
                       </div>
@@ -696,147 +662,34 @@ export default function CompanyDetailPage() {
                   ))}
                 </div>
               ) : (
-                <p className="text-slate-600 text-center py-8">
-                  No activity recorded yet
-                </p>
+                <p className="text-slate-500 text-center py-6 text-sm">No activity recorded yet</p>
               )}
             </div>
 
-            {/* Notes Card */}
-            <div className="bg-white rounded-lg border border-slate-200 p-8">
-              <h2 className="text-lg font-semibold text-slate-900 mb-6">
-                Notes
-              </h2>
-
+            {/* Notes */}
+            <div className="bg-white rounded-lg border border-slate-200 p-6">
+              <h2 className="text-base font-semibold text-slate-900 mb-4">Notes</h2>
               {company.notes && company.notes.length > 0 ? (
-                <div className="space-y-6">
+                <div className="space-y-4">
                   {company.notes.map((note) => (
-                    <div
-                      key={note.id}
-                      className="pb-6 border-b border-slate-200 last:border-b-0 last:pb-0"
-                    >
-                      <div className="flex items-center justify-between mb-2">
-                        <p className="font-medium text-slate-900">
-                          {note.author?.name || "Unknown"}
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          {format(new Date(note.createdAt), "d MMM yyyy")}
-                        </p>
+                    <div key={note.id}
+                      className="pb-4 border-b border-slate-100 last:border-b-0 last:pb-0">
+                      <div className="flex items-center justify-between mb-1">
+                        <p className="font-medium text-slate-900 text-sm">{note.author?.name || "Unknown"}</p>
+                        <p className="text-xs text-slate-500">{format(new Date(note.createdAt), "d MMM yyyy")}</p>
                       </div>
-                      <p className="text-slate-700">{note.content}</p>
+                      <p className="text-sm text-slate-700">{note.content}</p>
                     </div>
                   ))}
                 </div>
               ) : (
-                <p className="text-slate-600 text-center py-8">No notes yet</p>
+                <p className="text-slate-500 text-center py-6 text-sm">No notes yet</p>
               )}
             </div>
           </div>
 
-          {/* Right Column (1/3 width) */}
+          {/* ══════════ Right Column (1/3) — Deals & Contacts ══════════ */}
           <div className="space-y-6">
-            {/* Contacts Panel */}
-            <div className="bg-white rounded-lg border border-slate-200 p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-lg font-semibold text-slate-900">
-                  Contacts
-                  {company.contacts && (
-                    <span className="ml-2 inline-block px-2 py-1 bg-slate-100 text-slate-700 rounded text-sm font-medium">
-                      {company.contacts.length}
-                    </span>
-                  )}
-                </h3>
-                <button
-                  onClick={() =>
-                    router.push(
-                      `/contacts/new?companyId=${company.id}&companyName=${encodeURIComponent(company.name)}`
-                    )
-                  }
-                  className="text-indigo-600 hover:text-indigo-700 p-1"
-                  title="Add Contact"
-                >
-                  <Plus className="w-5 h-5" />
-                </button>
-              </div>
-
-              {company.contacts && company.contacts.length > 0 ? (
-                <div className="space-y-3">
-                  {sortedContacts(company.contacts).map((contact) => (
-                    <button
-                      key={contact.id}
-                      onClick={() => router.push(`/contacts/${contact.id}`)}
-                      className="w-full text-left p-3 rounded-lg hover:bg-slate-50 transition-colors border border-transparent hover:border-slate-200"
-                    >
-                      <div className="flex items-start gap-3">
-                        <div
-                          className={`${getAvatarColor(contact.id)} w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-semibold flex-shrink-0 mt-0.5`}
-                        >
-                          {getInitials(contact.firstName, contact.lastName)}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <p className="font-medium text-slate-900 truncate">
-                              {contact.firstName} {contact.lastName}
-                            </p>
-                            {contact.isPrimaryContact && (
-                              <span title="Primary Contact">
-                                <User className="w-4 h-4 text-indigo-500 flex-shrink-0" />
-                              </span>
-                            )}
-                            {contact.isDecisionMaker && (
-                              <span title="Decision Maker">
-                                <Star className="w-4 h-4 text-yellow-500 flex-shrink-0 fill-yellow-500" />
-                              </span>
-                            )}
-                          </div>
-                          {contact.jobTitle && (
-                            <p className="text-xs text-slate-600 truncate">
-                              {contact.jobTitle}
-                            </p>
-                          )}
-                          {contact.email && (
-                            <p className="text-xs text-slate-600 truncate">
-                              {contact.email}
-                            </p>
-                          )}
-                          {contact.mobile && (
-                            <p className="text-xs text-slate-600">
-                              {contact.mobile}
-                            </p>
-                          )}
-                          <div className="mt-2 flex items-center gap-1.5">
-                            {contact.isPrimaryContact && (
-                              <span className="inline-block px-2 py-0.5 bg-indigo-50 text-indigo-600 rounded text-xs font-medium">
-                                Primary
-                              </span>
-                            )}
-                            {contact.isDecisionMaker && (
-                              <span className="inline-block px-2 py-0.5 bg-yellow-50 text-yellow-700 rounded text-xs font-medium">
-                                Decision Maker
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-center py-6">
-                  <p className="text-slate-600 mb-3">No contacts yet</p>
-                  <button
-                    onClick={() =>
-                      router.push(
-                        `/contacts/new?companyId=${company.id}&companyName=${encodeURIComponent(company.name)}`
-                      )
-                    }
-                    className="text-indigo-600 hover:text-indigo-700 text-sm font-medium"
-                  >
-                    Add your first contact
-                  </button>
-                </div>
-              )}
-            </div>
 
             {/* Deals Panel */}
             <div className="bg-white rounded-lg border border-slate-200 p-6">
@@ -844,7 +697,7 @@ export default function CompanyDetailPage() {
                 <h3 className="text-lg font-semibold text-slate-900 flex items-center gap-2">
                   Deals
                   {company.deals && (
-                    <span className="inline-block px-2 py-1 bg-slate-100 text-slate-700 rounded text-sm font-medium">
+                    <span className="inline-block px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-sm font-medium">
                       {company.deals.length}
                     </span>
                   )}
@@ -861,81 +714,132 @@ export default function CompanyDetailPage() {
               {company.deals && company.deals.length > 0 ? (
                 <div className="space-y-3">
                   {company.deals.map((deal) => (
+                    <div key={deal.id} className="p-3 rounded-lg border border-slate-100 hover:border-slate-200 transition-colors">
+                      <button
+                        onClick={() => router.push(`/deals/${deal.id}`)}
+                        className="w-full text-left"
+                      >
+                        <p className="font-medium text-slate-900 truncate text-sm mb-1.5">
+                          {deal.title}
+                        </p>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <Badge size="sm" variant="info">
+                            {deal.stage.name}
+                          </Badge>
+                          {deal.value && (
+                            <span className="text-sm font-semibold text-slate-700">
+                              £{parseFloat(deal.value.toString()).toLocaleString("en-GB", {
+                                minimumFractionDigits: 0,
+                                maximumFractionDigits: 0,
+                              })}
+                            </span>
+                          )}
+                        </div>
+                      </button>
+
+                      {/* Demo Complete Dropdown */}
+                      <div className="mt-2 pt-2 border-t border-slate-100">
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs text-slate-500">Demo Completed</label>
+                          <select
+                            value={deal.demoCompleted}
+                            onChange={(e) => handleDemoStatusChange(deal.id, e.target.value)}
+                            onClick={(e) => e.stopPropagation()}
+                            className={`text-xs font-medium px-2 py-1 rounded border cursor-pointer appearance-none pr-6 ${getDemoStatusColour(deal.demoCompleted)}`}
+                            style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E\")", backgroundRepeat: "no-repeat", backgroundPosition: "right 6px center" }}
+                          >
+                            <option value="NOT_SET">Not Set</option>
+                            <option value="YES">Yes</option>
+                            <option value="NO">No</option>
+                            <option value="SKIPPED">Skipped</option>
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-slate-500 text-center py-6 text-sm">No deals yet</p>
+              )}
+            </div>
+
+            {/* Contacts Panel */}
+            <div className="bg-white rounded-lg border border-slate-200 p-6">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-semibold text-slate-900">
+                  Contacts
+                  {company.contacts && (
+                    <span className="ml-2 inline-block px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-sm font-medium">
+                      {company.contacts.length}
+                    </span>
+                  )}
+                </h3>
+                <button
+                  onClick={() =>
+                    router.push(`/contacts/new?companyId=${company.id}&companyName=${encodeURIComponent(company.name)}`)
+                  }
+                  className="text-indigo-600 hover:text-indigo-700 p-1"
+                  title="Add Contact"
+                >
+                  <Plus className="w-5 h-5" />
+                </button>
+              </div>
+
+              {company.contacts && company.contacts.length > 0 ? (
+                <div className="space-y-2">
+                  {sortedContacts(company.contacts).map((contact) => (
                     <button
-                      key={deal.id}
-                      onClick={() => router.push(`/deals/${deal.id}`)}
+                      key={contact.id}
+                      onClick={() => router.push(`/contacts/${contact.id}`)}
                       className="w-full text-left p-3 rounded-lg hover:bg-slate-50 transition-colors border border-transparent hover:border-slate-200"
                     >
-                      <p className="font-medium text-slate-900 truncate mb-2">
-                        {deal.title}
-                      </p>
-                      <Badge size="sm" variant="info">
-                        {deal.stage.name}
-                      </Badge>
-                      {deal.value && (
-                        <p className="text-sm text-slate-600 mt-2">
-                          £{parseFloat(deal.value.toString()).toLocaleString('en-GB', {
-                            minimumFractionDigits: 0,
-                            maximumFractionDigits: 0,
-                          })}
-                        </p>
-                      )}
+                      <div className="flex items-start gap-3">
+                        <div className={`${getAvatarColor(contact.id)} w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-semibold flex-shrink-0 mt-0.5`}>
+                          {getInitials(contact.firstName, contact.lastName)}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <p className="font-medium text-slate-900 truncate text-sm">
+                              {contact.firstName} {contact.lastName}
+                            </p>
+                            {contact.isPrimaryContact && (
+                              <span title="Primary Contact">
+                                <User className="w-3.5 h-3.5 text-indigo-500 flex-shrink-0" />
+                              </span>
+                            )}
+                            {contact.isDecisionMaker && (
+                              <span title="Decision Maker">
+                                <Star className="w-3.5 h-3.5 text-yellow-500 flex-shrink-0 fill-yellow-500" />
+                              </span>
+                            )}
+                          </div>
+                          {contact.jobTitle && (
+                            <p className="text-xs text-slate-500 truncate">{contact.jobTitle}</p>
+                          )}
+                          {contact.email && (
+                            <p className="text-xs text-slate-500 truncate">{contact.email}</p>
+                          )}
+                          {contact.mobile && (
+                            <p className="text-xs text-slate-500">{contact.mobile}</p>
+                          )}
+                        </div>
+                      </div>
                     </button>
                   ))}
                 </div>
               ) : (
-                <p className="text-slate-600 text-center py-6">No deals yet</p>
-              )}
-            </div>
-
-            {/* Quick Details Panel */}
-            <div className="bg-white rounded-lg border border-slate-200 p-6">
-              <h3 className="text-lg font-semibold text-slate-900 mb-4">
-                Quick Details
-              </h3>
-              <div className="space-y-4">
-                {company.linkedIn && (
-                  <div>
-                    <p className="text-xs text-slate-600 mb-1">LinkedIn</p>
-                    <a
-                      href={company.linkedIn}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-indigo-600 hover:text-indigo-700 text-sm flex items-center gap-2"
-                    >
-                      <ExternalLink className="w-4 h-4" />
-                      View Profile
-                    </a>
-                  </div>
-                )}
-                {company.website && (
-                  <div>
-                    <p className="text-xs text-slate-600 mb-1">Website</p>
-                    <a
-                      href={company.website}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-indigo-600 hover:text-indigo-700 text-sm truncate"
-                    >
-                      {company.website}
-                    </a>
-                  </div>
-                )}
-                {company.mainPhone && (
-                  <div>
-                    <p className="text-xs text-slate-600 mb-1">Main Phone</p>
-                    <p className="text-slate-900 font-medium text-sm">
-                      {company.mainPhone}
-                    </p>
-                  </div>
-                )}
-                <div>
-                  <p className="text-xs text-slate-600 mb-1">Created</p>
-                  <p className="text-slate-900 text-sm">
-                    {format(new Date(company.createdAt), "d MMM yyyy")}
-                  </p>
+                <div className="text-center py-6">
+                  <p className="text-slate-500 mb-3 text-sm">No contacts yet</p>
+                  <button
+                    onClick={() =>
+                      router.push(`/contacts/new?companyId=${company.id}&companyName=${encodeURIComponent(company.name)}`)
+                    }
+                    className="text-indigo-600 hover:text-indigo-700 text-sm font-medium"
+                  >
+                    Add your first contact
+                  </button>
                 </div>
-              </div>
+              )}
             </div>
           </div>
         </div>
