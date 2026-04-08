@@ -454,7 +454,7 @@ function UserManagementTab() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
-  const [newUser, setNewUser] = useState({ name: "", email: "", password: "", role: "MEMBER" as const });
+  const [newUser, setNewUser] = useState<{ name: string; email: string; password: string; role: UserRecord["role"] }>({ name: "", email: "", password: "", role: "MEMBER" });
   const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValues, setEditValues] = useState<Partial<UserRecord & { password?: string }>>({});
