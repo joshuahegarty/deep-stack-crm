@@ -156,13 +156,25 @@ function KpiCard({
 
 function FunnelBar({ stage, maxCount, colourIndex }: { stage: FunnelStage; maxCount: number; colourIndex: number }) {
   const [showTooltip, setShowTooltip] = useState(false);
+  const [flipUp, setFlipUp] = useState(false);
+  const barRef = useRef<HTMLDivElement>(null);
   const pct = maxCount > 0 ? (stage.count / maxCount) * 100 : 0;
   const colour = RAINBOW[colourIndex % RAINBOW.length];
 
+  const handleMouseEnter = () => {
+    if (barRef.current) {
+      const rect = barRef.current.getBoundingClientRect();
+      // If less than 320px of space below the bar, flip tooltip above
+      setFlipUp(window.innerHeight - rect.bottom < 320);
+    }
+    setShowTooltip(true);
+  };
+
   return (
     <div
+      ref={barRef}
       className="relative flex items-center gap-3 group"
-      onMouseEnter={() => setShowTooltip(true)}
+      onMouseEnter={handleMouseEnter}
       onMouseLeave={() => setShowTooltip(false)}
     >
       <div className="w-44 flex-shrink-0 text-right">
@@ -183,7 +195,7 @@ function FunnelBar({ stage, maxCount, colourIndex }: { stage: FunnelStage; maxCo
         <span className="text-slate-400 ml-1">· {stage.count} {stage.count === 1 ? "deal" : "deals"}</span>
       </div>
       {showTooltip && (
-        <div className="absolute left-44 top-full z-50 mt-1 ml-3 bg-slate-900 text-white rounded-xl shadow-2xl p-4 min-w-[340px] max-h-[300px] overflow-y-auto text-xs">
+        <div className={`absolute left-44 z-50 ml-3 bg-slate-900 text-white rounded-xl shadow-2xl p-4 min-w-[340px] max-h-[300px] overflow-y-auto text-xs ${flipUp ? "bottom-full mb-1" : "top-full mt-1"}`}>
           <h4 className="font-semibold text-sm mb-3" style={{ color: colour }}>
             {stage.name} — {stage.count} {stage.count === 1 ? "deal" : "deals"}
           </h4>
