@@ -18,17 +18,17 @@ export async function GET(
             industry: true,
             city: true,
             status: true,
-          },
-        },
-        deals: {
-          select: {
-            id: true,
-            title: true,
-            value: true,
-            stage: {
+            deals: {
               select: {
                 id: true,
-                name: true,
+                title: true,
+                value: true,
+                stage: {
+                  select: {
+                    id: true,
+                    name: true,
+                  },
+                },
               },
             },
           },
@@ -112,17 +112,17 @@ export async function PUT(
             industry: true,
             city: true,
             status: true,
-          },
-        },
-        deals: {
-          select: {
-            id: true,
-            title: true,
-            value: true,
-            stage: {
+            deals: {
               select: {
                 id: true,
-                name: true,
+                title: true,
+                value: true,
+                stage: {
+                  select: {
+                    id: true,
+                    name: true,
+                  },
+                },
               },
             },
           },

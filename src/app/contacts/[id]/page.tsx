@@ -28,15 +28,6 @@ import {
 import { format, formatDistanceToNow } from "date-fns";
 import LinkedInFinder from "@/components/linkedin-finder";
 
-interface Company {
-  id: string;
-  name: string;
-  industry?: string;
-  city?: string;
-  website?: string;
-  status: string;
-}
-
 interface Deal {
   id: string;
   title: string;
@@ -45,6 +36,16 @@ interface Deal {
     id: string;
     name: string;
   };
+}
+
+interface Company {
+  id: string;
+  name: string;
+  industry?: string;
+  city?: string;
+  website?: string;
+  status: string;
+  deals?: Deal[];
 }
 
 interface ActivityItem {
@@ -81,7 +82,6 @@ interface Contact {
   lastContactedAt?: string;
   createdAt: string;
   company?: Company | null;
-  deals?: Deal[];
   activities?: ActivityItem[];
   notes?: Note[];
 }
@@ -637,8 +637,8 @@ export default function ContactDetailPage() {
             {/* Quick Stats */}
             <div className="grid grid-cols-2 gap-3">
               <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm text-center">
-                <p className="text-2xl font-bold text-slate-900">{contact.deals?.length || 0}</p>
-                <p className="text-xs text-slate-500 mt-0.5">Deals</p>
+                <p className="text-2xl font-bold text-slate-900">{contact.company?.deals?.length || 0}</p>
+                <p className="text-xs text-slate-500 mt-0.5">Company Deals</p>
               </div>
               <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm text-center">
                 <p className="text-2xl font-bold text-slate-900">{contact.activities?.length || 0}</p>
@@ -646,54 +646,56 @@ export default function ContactDetailPage() {
               </div>
             </div>
 
-            {/* Deals Panel */}
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-slate-900 uppercase tracking-wider">Deals</h3>
-                {contact.deals && contact.deals.length > 0 && (
-                  <span className="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">
-                    {contact.deals.length}
-                  </span>
-                )}
-              </div>
-              <div className="p-4">
-                {contact.deals && contact.deals.length > 0 ? (
-                  <div className="space-y-2.5">
-                    {contact.deals.map((deal) => (
-                      <button
-                        key={deal.id}
-                        onClick={() => router.push(`/deals/${deal.id}`)}
-                        className="group w-full text-left p-3 rounded-xl hover:bg-slate-50 transition-all border border-transparent hover:border-slate-200"
-                      >
-                        <p className="font-medium text-sm text-slate-900 truncate group-hover:text-indigo-700 transition-colors mb-2">
-                          {deal.title}
-                        </p>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium ${getDealStageColor(deal.stage.name)}`}>
-                            {deal.stage.name}
-                          </span>
-                          {deal.value && (
-                            <span className="text-sm font-semibold text-slate-700">
-                              £{parseFloat(deal.value.toString()).toLocaleString('en-GB', {
-                                minimumFractionDigits: 0,
-                                maximumFractionDigits: 0,
-                              })}
+            {/* Company Deals Panel */}
+            {contact.company && (
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-slate-900 uppercase tracking-wider">{contact.company.name} Deals</h3>
+                  {contact.company.deals && contact.company.deals.length > 0 && (
+                    <span className="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">
+                      {contact.company.deals.length}
+                    </span>
+                  )}
+                </div>
+                <div className="p-4">
+                  {contact.company.deals && contact.company.deals.length > 0 ? (
+                    <div className="space-y-2.5">
+                      {contact.company.deals.map((deal) => (
+                        <button
+                          key={deal.id}
+                          onClick={() => router.push(`/deals/${deal.id}`)}
+                          className="group w-full text-left p-3 rounded-xl hover:bg-slate-50 transition-all border border-transparent hover:border-slate-200"
+                        >
+                          <p className="font-medium text-sm text-slate-900 truncate group-hover:text-indigo-700 transition-colors mb-2">
+                            {deal.title}
+                          </p>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium ${getDealStageColor(deal.stage.name)}`}>
+                              {deal.stage.name}
                             </span>
-                          )}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-center py-8">
-                    <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center mx-auto mb-2">
-                      <TrendingUp className="w-4 h-4 text-slate-400" />
+                            {deal.value && (
+                              <span className="text-sm font-semibold text-slate-700">
+                                £{parseFloat(deal.value.toString()).toLocaleString('en-GB', {
+                                  minimumFractionDigits: 0,
+                                  maximumFractionDigits: 0,
+                                })}
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      ))}
                     </div>
-                    <p className="text-xs text-slate-500">No deals yet</p>
-                  </div>
-                )}
+                  ) : (
+                    <div className="text-center py-8">
+                      <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center mx-auto mb-2">
+                        <TrendingUp className="w-4 h-4 text-slate-400" />
+                      </div>
+                      <p className="text-xs text-slate-500">No deals yet</p>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Related Contacts */}
             {contact.company && relatedContacts.length > 0 && (

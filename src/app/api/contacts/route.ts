@@ -26,11 +26,6 @@ export async function GET(request: NextRequest) {
             industry: true,
           },
         },
-        _count: {
-          select: {
-            deals: true,
-          },
-        },
       },
       orderBy: {
         createdAt: "desc",
@@ -93,11 +88,6 @@ export async function POST(request: NextRequest) {
             id: true,
             name: true,
             industry: true,
-          },
-        },
-        _count: {
-          select: {
-            deals: true,
           },
         },
       },
