@@ -159,8 +159,8 @@ export default function ContactsPage() {
                   )}
 
                   {/* Name + job title */}
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
+                  <div className="min-w-0 w-48 flex-shrink-0">
+                    <div className="flex items-center gap-1.5">
                       <p className="font-semibold text-slate-900 truncate text-sm group-hover:text-indigo-700 transition-colors">
                         {contact.firstName} {contact.lastName}
                       </p>
@@ -177,14 +177,14 @@ export default function ContactsPage() {
                   </div>
 
                   {/* Company */}
-                  <div className="hidden md:block w-36 flex-shrink-0">
+                  <div className="hidden md:flex flex-1 min-w-0">
                     {contact.company ? (
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
                           router.push(`/companies/${contact.company!.id}`);
                         }}
-                        className="text-xs text-indigo-600 hover:text-indigo-700 font-medium truncate block"
+                        className="text-xs text-indigo-600 hover:text-indigo-700 font-medium truncate"
                       >
                         {contact.company.name}
                       </button>
@@ -194,24 +194,24 @@ export default function ContactsPage() {
                   </div>
 
                   {/* Email */}
-                  <div className="hidden lg:block w-48 flex-shrink-0">
+                  <div className="hidden lg:flex items-center gap-1.5 w-52 flex-shrink-0 min-w-0">
                     {contact.email ? (
-                      <div className="flex items-center gap-1.5 text-xs text-slate-500 truncate">
+                      <>
                         <Mail className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                        <span className="truncate">{contact.email}</span>
-                      </div>
+                        <span className="text-xs text-slate-500 truncate">{contact.email}</span>
+                      </>
                     ) : (
                       <span className="text-xs text-slate-400">—</span>
                     )}
                   </div>
 
                   {/* Phone */}
-                  <div className="hidden lg:block w-32 flex-shrink-0">
+                  <div className="hidden lg:flex items-center gap-1.5 w-36 flex-shrink-0">
                     {(contact.mobile || contact.directPhone) ? (
-                      <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                      <>
                         <Phone className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                        <span>{contact.mobile || contact.directPhone}</span>
-                      </div>
+                        <span className="text-xs text-slate-500">{contact.mobile || contact.directPhone}</span>
+                      </>
                     ) : (
                       <span className="text-xs text-slate-400">—</span>
                     )}
