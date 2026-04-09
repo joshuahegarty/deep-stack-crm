@@ -138,28 +138,38 @@ export default function ContactsPage() {
           </div>
         ) : (
           <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+            {/* Table header - hidden on small screens */}
+            <div className="hidden lg:grid grid-cols-[2.5rem_minmax(0,2fr)_minmax(0,2fr)_minmax(0,2.5fr)_minmax(0,1.5fr)_1.5rem] gap-4 px-5 py-2.5 bg-slate-50 border-b border-slate-200 items-center">
+              <div />
+              <p className="text-xs font-medium text-slate-500">Name</p>
+              <p className="text-xs font-medium text-slate-500">Company</p>
+              <p className="text-xs font-medium text-slate-500">Email</p>
+              <p className="text-xs font-medium text-slate-500">Phone</p>
+              <div />
+            </div>
+
             <div className="divide-y divide-slate-100">
               {contacts.map((contact) => (
                 <div
                   key={contact.id}
                   onClick={() => router.push(`/contacts/${contact.id}`)}
-                  className="group flex items-center gap-4 px-5 py-3.5 hover:bg-slate-50 cursor-pointer transition-colors overflow-hidden"
+                  className="group grid grid-cols-[2.5rem_1fr] md:grid-cols-[2.5rem_minmax(0,2fr)_minmax(0,2fr)] lg:grid-cols-[2.5rem_minmax(0,2fr)_minmax(0,2fr)_minmax(0,2.5fr)_minmax(0,1.5fr)_1.5rem] gap-4 px-5 py-3.5 hover:bg-slate-50 cursor-pointer transition-colors items-center"
                 >
                   {/* Avatar */}
                   {contact.photoUrl ? (
                     <img
                       src={contact.photoUrl}
                       alt=""
-                      className="w-9 h-9 rounded-full object-cover flex-shrink-0 ring-2 ring-white shadow-sm"
+                      className="w-9 h-9 rounded-full object-cover ring-2 ring-white shadow-sm"
                     />
                   ) : (
-                    <div className={`w-9 h-9 rounded-full bg-gradient-to-br ${getGradient(contact.id)} flex items-center justify-center text-white text-xs font-semibold flex-shrink-0`}>
+                    <div className={`w-9 h-9 rounded-full bg-gradient-to-br ${getGradient(contact.id)} flex items-center justify-center text-white text-xs font-semibold`}>
                       {contact.firstName[0]}{contact.lastName[0]}
                     </div>
                   )}
 
                   {/* Name + job title */}
-                  <div className="min-w-0 w-48 flex-shrink-0">
+                  <div className="min-w-0 overflow-hidden">
                     <div className="flex items-center gap-1.5">
                       <p className="font-semibold text-slate-900 truncate text-sm group-hover:text-indigo-700 transition-colors">
                         {contact.firstName} {contact.lastName}
@@ -177,7 +187,7 @@ export default function ContactsPage() {
                   </div>
 
                   {/* Company */}
-                  <div className="hidden md:block flex-1 min-w-0 overflow-hidden">
+                  <div className="hidden md:block min-w-0 overflow-hidden">
                     {contact.company ? (
                       <button
                         onClick={(e) => {
@@ -194,7 +204,7 @@ export default function ContactsPage() {
                   </div>
 
                   {/* Email */}
-                  <div className="hidden lg:flex items-center gap-1.5 w-52 flex-shrink-0 min-w-0">
+                  <div className="hidden lg:flex items-center gap-1.5 min-w-0 overflow-hidden">
                     {contact.email ? (
                       <>
                         <Mail className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
@@ -206,11 +216,11 @@ export default function ContactsPage() {
                   </div>
 
                   {/* Phone */}
-                  <div className="hidden lg:flex items-center gap-1.5 w-36 flex-shrink-0">
+                  <div className="hidden lg:flex items-center gap-1.5 min-w-0 overflow-hidden">
                     {(contact.mobile || contact.directPhone) ? (
                       <>
                         <Phone className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                        <span className="text-xs text-slate-500">{contact.mobile || contact.directPhone}</span>
+                        <span className="text-xs text-slate-500 truncate">{contact.mobile || contact.directPhone}</span>
                       </>
                     ) : (
                       <span className="text-xs text-slate-400">—</span>
@@ -218,7 +228,7 @@ export default function ContactsPage() {
                   </div>
 
                   {/* LinkedIn indicator */}
-                  <div className="hidden sm:block w-6 flex-shrink-0">
+                  <div className="hidden lg:block">
                     {contact.linkedIn && (
                       <svg viewBox="0 0 24 24" className="w-4 h-4 text-[#0077B5]" fill="currentColor">
                         <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z" />
