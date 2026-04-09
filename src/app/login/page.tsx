@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { signIn } from "next-auth/react";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -24,15 +25,20 @@ export default function LoginPage() {
     setError(null);
 
     try {
-      // Note: This is a placeholder. In production, this would call your authentication API
-      if (formData.email && formData.password) {
-        // For demo purposes, redirect to dashboard
-        router.push("/");
+      const result = await signIn("credentials", {
+        email: formData.email,
+        password: formData.password,
+        redirect: false,
+      });
+
+      if (result?.error) {
+        setError("Invalid email or password");
       } else {
-        throw new Error("Please enter email and password");
+        router.push("/");
+        router.refresh();
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Login failed");
+    } catch {
+      setError("Something went wrong. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -107,21 +113,10 @@ export default function LoginPage() {
           </form>
 
           <p className="text-center text-sm text-slate-600 mt-6">
-            Don't have an account?{" "}
+            Don&apos;t have an account?{" "}
             <Link href="/register" className="text-indigo-600 hover:text-indigo-700 font-medium">
               Create one
             </Link>
-          </p>
-        </div>
-
-        {/* Demo Credentials */}
-        <div className="mt-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
-          <p className="text-sm font-medium text-blue-900 mb-2">Demo Account</p>
-          <p className="text-sm text-blue-800">
-            Email: <span className="font-mono">demo@example.com</span>
-          </p>
-          <p className="text-sm text-blue-800">
-            Password: <span className="font-mono">demo123</span>
           </p>
         </div>
       </div>

@@ -196,6 +196,42 @@ async function main() {
 
   console.log("Created admin user:", adminUser.email);
 
+  // Create manager user
+  const managerPasswordHash = await hash("password123", 10);
+  const managerUser = await prisma.user.create({
+    data: {
+      email: "manager@deepcrm.com",
+      name: "Ross Jermy",
+      passwordHash: managerPasswordHash,
+      role: "MANAGER",
+    },
+  });
+
+  console.log("Created manager user:", managerUser.email);
+
+  // Create sales rep users (MEMBER role)
+  const rep1PasswordHash = await hash("password123", 10);
+  const salesRep1 = await prisma.user.create({
+    data: {
+      email: "sarah@deepcrm.com",
+      name: "Sarah Mitchell",
+      passwordHash: rep1PasswordHash,
+      role: "MEMBER",
+    },
+  });
+
+  const rep2PasswordHash = await hash("password123", 10);
+  const salesRep2 = await prisma.user.create({
+    data: {
+      email: "james@deepcrm.com",
+      name: "James Cooper",
+      passwordHash: rep2PasswordHash,
+      role: "MEMBER",
+    },
+  });
+
+  console.log("Created sales reps:", salesRep1.email, salesRep2.email);
+
   // Create tags
   const tags = await Promise.all([
     prisma.tag.create({ data: { name: "High Volume", colour: "#ef4444" } }),
@@ -314,7 +350,7 @@ async function main() {
         marginPerShipment: 1.80,
         totalWeeklyMargin: 270.00,
         competitorPricing: "Current provider charging £2.50 per parcel, looking for better rates",
-        ownerId: adminUser.id,
+        ownerId: salesRep1.id,
         tags: {
           create: [
             { tagId: tags[2].id },
@@ -350,7 +386,7 @@ async function main() {
         parcelsPerWeek: 50,
         marginPerShipment: 1.20,
         totalWeeklyMargin: 60.00,
-        ownerId: adminUser.id,
+        ownerId: salesRep2.id,
         tags: {
           create: [
             { tagId: tags[2].id },
@@ -386,7 +422,7 @@ async function main() {
         marginPerShipment: 1.95,
         totalWeeklyMargin: 2340.00,
         competitorPricing: "DHL Express: £4.50/parcel, TNT: £3.80/parcel",
-        ownerId: adminUser.id,
+        ownerId: salesRep1.id,
         tags: {
           create: [
             { tagId: tags[0].id },
@@ -605,7 +641,7 @@ async function main() {
         expectedCloseDate: new Date(new Date().getTime() + 60 * 24 * 60 * 60 * 1000),
         description: "Long-term partnership and service agreement",
         stageId: stages[5].id, // Pricing Sent
-        ownerId: adminUser.id,
+        ownerId: salesRep1.id,
         companyId: companies[2].id,
         contacts: {
           connect: [{ id: contacts[3].id }],
@@ -621,7 +657,7 @@ async function main() {
         expectedCloseDate: new Date(new Date().getTime() + 75 * 24 * 60 * 60 * 1000),
         description: "Comprehensive digital marketing campaign",
         stageId: stages[3].id, // Qualified Lead
-        ownerId: adminUser.id,
+        ownerId: salesRep2.id,
         companyId: companies[3].id,
         contacts: {
           connect: [{ id: contacts[4].id }, { id: contacts[8].id }],
@@ -637,7 +673,7 @@ async function main() {
         expectedCloseDate: new Date(new Date().getTime() + 90 * 24 * 60 * 60 * 1000),
         description: "Multi-region cloud infrastructure implementation",
         stageId: stages[8].id, // Demo Booked
-        ownerId: adminUser.id,
+        ownerId: salesRep1.id,
         companyId: companies[4].id,
         contacts: {
           connect: [{ id: contacts[5].id }, { id: contacts[9].id }],

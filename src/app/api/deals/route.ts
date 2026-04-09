@@ -1,12 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getSession } from "@/lib/get-session";
 
 export async function GET(request: NextRequest) {
   try {
     const searchParams = request.nextUrl.searchParams;
     const grouped = searchParams.get("grouped") === "true";
 
+    // Role-based filtering: MEMBERs see only their own deals
+    const sessionUser = await getSession();
+    const isMember = sessionUser?.role === "MEMBER";
+    const ownerFilter = isMember && sessionUser?.id ? { ownerId: sessionUser.id } : {};
+
     const deals = await prisma.deal.findMany({
+      where: ownerFilter,
       include: {
         stage: true,
         company: true,

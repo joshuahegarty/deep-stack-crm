@@ -1,8 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getSession } from "@/lib/get-session";
 
 export async function GET(request: NextRequest) {
   try {
+    // ── Get current user session for role-based filtering ──
+    const sessionUser = await getSession();
+    const isMember = sessionUser?.role === "MEMBER";
+    const ownerFilter = isMember && sessionUser?.id ? { ownerId: sessionUser.id } : {};
+    const activityOwnerFilter = isMember && sessionUser?.id ? { ownerId: sessionUser.id } : {};
+
     // ── Fetch all the data we need in parallel ──
     const [
       stages,
@@ -12,6 +19,7 @@ export async function GET(request: NextRequest) {
     ] = await Promise.all([
       prisma.pipelineStage.findMany({ orderBy: { order: "asc" } }),
       prisma.deal.findMany({
+        where: ownerFilter,
         include: {
           stage: true,
           company: {
@@ -30,12 +38,14 @@ export async function GET(request: NextRequest) {
         },
       }),
       prisma.activity.findMany({
+        where: activityOwnerFilter,
         take: 10,
         orderBy: { createdAt: "desc" },
         include: { owner: true, contact: true, company: true, deal: true },
       }),
       prisma.activity.findMany({
         where: {
+          ...activityOwnerFilter,
           dueDate: { gte: new Date(), lte: new Date(Date.now() + 7 * 86400000) },
           completedAt: null,
         },
