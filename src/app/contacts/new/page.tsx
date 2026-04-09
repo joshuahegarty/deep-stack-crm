@@ -3,7 +3,8 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import PageHeader from "@/components/page-header";
-import { ChevronLeft, X, ExternalLink, Building2, Search } from "lucide-react";
+import { ChevronLeft, X, ExternalLink, Building2, Search as SearchIcon } from "lucide-react";
+import LinkedInFinder from "@/components/linkedin-finder";
 
 interface Company {
   id: string;
@@ -48,6 +49,7 @@ export default function NewContactPage() {
   });
 
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
+  const [showLinkedInFinder, setShowLinkedInFinder] = useState(false);
   const [companySearchInput, setCompanySearchInput] = useState("");
   const [companyResults, setCompanyResults] = useState<Company[]>([]);
   const [showCompanyDropdown, setShowCompanyDropdown] = useState(false);
@@ -367,7 +369,7 @@ export default function NewContactPage() {
               ) : (
                 <div className="relative" ref={dropdownRef}>
                   <div className="relative">
-                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <SearchIcon className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                     <input
                       type="text"
                       placeholder="Search for a company to link..."
@@ -477,14 +479,37 @@ export default function NewContactPage() {
 
               <div>
                 <label className={labelClass}>LinkedIn</label>
-                <input
-                  type="url"
-                  name="linkedIn"
-                  value={formData.linkedIn}
-                  onChange={handleChange}
-                  placeholder="https://linkedin.com/in/..."
-                  className={inputClass}
-                />
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    name="linkedIn"
+                    value={formData.linkedIn}
+                    onChange={handleChange}
+                    placeholder="https://linkedin.com/in/..."
+                    className={`${inputClass} flex-1`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowLinkedInFinder(true)}
+                    disabled={!formData.firstName || !formData.lastName}
+                    className="px-4 py-2.5 bg-[#0077B5] text-white rounded-lg hover:bg-[#005f8f] transition-colors font-medium text-sm disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 flex-shrink-0"
+                    title={!formData.firstName || !formData.lastName ? "Enter first and last name first" : "Search LinkedIn for this contact"}
+                  >
+                    <SearchIcon className="w-4 h-4" />
+                    Find
+                  </button>
+                </div>
+                {formData.linkedIn && (
+                  <a
+                    href={formData.linkedIn}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs text-[#0077B5] hover:underline mt-1.5 font-medium"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    View profile
+                  </a>
+                )}
               </div>
             </div>
 
@@ -508,6 +533,20 @@ export default function NewContactPage() {
           </form>
         </div>
       </div>
+
+      {/* LinkedIn Finder Panel */}
+      <LinkedInFinder
+        open={showLinkedInFinder}
+        onClose={() => setShowLinkedInFinder(false)}
+        onSelect={(url) => {
+          setFormData((prev) => ({ ...prev, linkedIn: url }));
+          setShowLinkedInFinder(false);
+        }}
+        firstName={formData.firstName}
+        lastName={formData.lastName}
+        company={selectedCompany?.name}
+        jobTitle={formData.jobTitle}
+      />
     </div>
   );
 }

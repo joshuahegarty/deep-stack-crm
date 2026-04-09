@@ -17,8 +17,10 @@ import {
   Activity,
   MessageSquare,
   Calendar,
+  Search,
 } from "lucide-react";
 import { format } from "date-fns";
+import LinkedInFinder from "@/components/linkedin-finder";
 
 interface Company {
   id: string;
@@ -86,6 +88,24 @@ export default function ContactDetailPage() {
   const [relatedContacts, setRelatedContacts] = useState<Contact[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [showLinkedInFinder, setShowLinkedInFinder] = useState(false);
+
+  const handleLinkedInSelect = async (url: string) => {
+    if (!contact) return;
+    try {
+      const res = await fetch(`/api/contacts/${contactId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ linkedIn: url }),
+      });
+      if (res.ok) {
+        setContact({ ...contact, linkedIn: url });
+        setShowLinkedInFinder(false);
+      }
+    } catch (err) {
+      console.error("Failed to save LinkedIn URL:", err);
+    }
+  };
 
   useEffect(() => {
     const fetchContact = async () => {
@@ -234,6 +254,13 @@ export default function ContactDetailPage() {
                         Decision Maker
                       </span>
                     )}
+                    <button
+                      onClick={() => setShowLinkedInFinder(true)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#0077B5]/10 text-[#0077B5] hover:bg-[#0077B5]/20 rounded-full text-sm font-medium transition-colors"
+                    >
+                      <Search className="w-3.5 h-3.5" />
+                      {contact.linkedIn ? "Update LinkedIn" : "Find on LinkedIn"}
+                    </button>
                   </div>
                 </div>
               </div>
@@ -562,6 +589,18 @@ export default function ContactDetailPage() {
           </div>
         </div>
       </div>
+
+      {/* LinkedIn Finder Panel */}
+      <LinkedInFinder
+        open={showLinkedInFinder}
+        onClose={() => setShowLinkedInFinder(false)}
+        onSelect={handleLinkedInSelect}
+        firstName={contact.firstName}
+        lastName={contact.lastName}
+        company={contact.company?.name}
+        jobTitle={contact.jobTitle}
+        currentLinkedIn={contact.linkedIn}
+      />
     </div>
   );
 }
