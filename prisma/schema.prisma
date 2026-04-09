@@ -49,6 +49,7 @@ model Contact {
   jobTitle         String?
   department       String?
   linkedIn         String?
+  photoUrl         String?       // Profile picture URL (e.g. from LinkedIn)
   isPrimaryContact Boolean       @default(false)
   isDecisionMaker  Boolean       @default(false)
   status           ContactStatus @default(LEAD)

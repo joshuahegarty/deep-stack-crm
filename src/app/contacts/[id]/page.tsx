@@ -68,6 +68,7 @@ interface Contact {
   jobTitle?: string;
   department?: string;
   linkedIn?: string;
+  photoUrl?: string;
   isPrimaryContact: boolean;
   isDecisionMaker: boolean;
   status: string;
@@ -226,8 +227,23 @@ export default function ContactDetailPage() {
             {/* Contact Header Card */}
             <div className="bg-white rounded-lg border border-slate-200 p-8">
               <div className="flex items-start gap-6 mb-6">
+                {contact.photoUrl ? (
+                  <img
+                    src={contact.photoUrl}
+                    alt={`${contact.firstName} ${contact.lastName}`}
+                    className="w-16 h-16 rounded-full object-cover flex-shrink-0 border-2 border-slate-200"
+                    onError={(e) => {
+                      // Fall back to initials on image load failure
+                      const target = e.currentTarget;
+                      target.style.display = "none";
+                      const fallback = target.nextElementSibling as HTMLElement;
+                      if (fallback) fallback.style.display = "flex";
+                    }}
+                  />
+                ) : null}
                 <div
                   className={`${getAvatarColor(contact.id)} w-16 h-16 rounded-full flex items-center justify-center text-white text-2xl font-semibold flex-shrink-0`}
+                  style={{ display: contact.photoUrl ? "none" : "flex" }}
                 >
                   {getInitials(contact.firstName, contact.lastName)}
                 </div>
