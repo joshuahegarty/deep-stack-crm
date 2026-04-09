@@ -843,6 +843,28 @@ export default function Dashboard() {
     <div>
       <PageHeader
         title="Sales Dashboard"
+        action={
+          <div className="flex items-center gap-3">
+            {todayCount > 0 && (
+              <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200">
+                <Clock className="w-4 h-4 text-amber-600" />
+                <span className="text-sm font-semibold text-amber-700">Due Today</span>
+                <span className="text-xs font-bold text-white bg-amber-500 px-2 py-0.5 rounded-full min-w-[22px] text-center">
+                  {todayCount}
+                </span>
+              </div>
+            )}
+            {overdueCount > 0 && (
+              <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-red-50 border border-red-200">
+                <AlertCircle className="w-4 h-4 text-red-600" />
+                <span className="text-sm font-semibold text-red-700">Overdue</span>
+                <span className="text-xs font-bold text-white bg-red-500 px-2 py-0.5 rounded-full min-w-[22px] text-center animate-pulse">
+                  {overdueCount}
+                </span>
+              </div>
+            )}
+          </div>
+        }
         tabs={
           <div className="flex items-center gap-1">
             {TABS.map((tab) => (
