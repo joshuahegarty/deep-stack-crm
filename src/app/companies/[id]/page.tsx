@@ -30,6 +30,10 @@ import {
   Clock,
   Copy,
   UserCheck,
+  X,
+  Edit3,
+  Save,
+  Trash2,
 } from "lucide-react";
 import { format } from "date-fns";
 
@@ -61,6 +65,7 @@ interface ActivityItem {
   type: string;
   subject: string;
   description?: string;
+  dueDate?: string;
   createdAt: string;
 }
 
@@ -68,6 +73,7 @@ interface Note {
   id: string;
   content: string;
   createdAt: string;
+  updatedAt?: string;
   author?: {
     name: string;
   };
@@ -140,6 +146,15 @@ const AVATAR_GRADIENTS = [
   "from-sky-500 to-blue-600",
 ];
 
+const ACTIVITY_TYPES = [
+  { value: "CALL", label: "Call", icon: "phone" },
+  { value: "EMAIL", label: "Email", icon: "mail" },
+  { value: "MEETING", label: "Meeting", icon: "calendar" },
+  { value: "TASK", label: "Task", icon: "activity" },
+  { value: "FOLLOW_UP", label: "Follow Up", icon: "calendar" },
+  { value: "NOTE", label: "Note", icon: "message" },
+];
+
 export default function CompanyDetailPage() {
   const router = useRouter();
   const params = useParams();
@@ -152,6 +167,29 @@ export default function CompanyDetailPage() {
   const [enrichResult, setEnrichResult] = useState<{ success: boolean; message: string } | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
+  // Activity form state
+  const [showActivityForm, setShowActivityForm] = useState(false);
+  const [activitySaving, setActivitySaving] = useState(false);
+  const [activityForm, setActivityForm] = useState({
+    type: "CALL",
+    subject: "",
+    description: "",
+    dueDate: "",
+  });
+
+  // Note form state
+  const [showNoteForm, setShowNoteForm] = useState(false);
+  const [noteSaving, setNoteSaving] = useState(false);
+  const [noteContent, setNoteContent] = useState("");
+
+  // Note editing state
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [editingNoteContent, setEditingNoteContent] = useState("");
+  const [noteEditSaving, setNoteEditSaving] = useState(false);
+
+  // Current user
+  const [currentUserId, setCurrentUserId] = useState<string>("");
+
   const getGradient = (id: string): string => {
     const code = id.charCodeAt(0) + (id.length > 1 ? id.charCodeAt(1) : 0);
     return AVATAR_GRADIENTS[code % AVATAR_GRADIENTS.length];
@@ -162,6 +200,18 @@ export default function CompanyDetailPage() {
     setCopiedField(field);
     setTimeout(() => setCopiedField(null), 2000);
   };
+
+  // Fetch current user ID
+  useEffect(() => {
+    fetch("/api/users")
+      .then((res) => res.json())
+      .then((users) => {
+        if (Array.isArray(users) && users.length > 0) {
+          setCurrentUserId(users[0].id);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const fetchCompany = async () => {
@@ -180,6 +230,112 @@ export default function CompanyDetailPage() {
     fetchCompany();
   }, [companyId]);
 
+  // ── Activity CRUD ──
+  const handleCreateActivity = async () => {
+    if (!activityForm.subject.trim() || !currentUserId) return;
+    setActivitySaving(true);
+    try {
+      const res = await fetch("/api/activities", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: activityForm.type,
+          subject: activityForm.subject,
+          description: activityForm.description || undefined,
+          dueDate: activityForm.dueDate || undefined,
+          companyId,
+          ownerId: currentUserId,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to create activity");
+      const newActivity = await res.json();
+      setCompany((prev) =>
+        prev
+          ? { ...prev, activities: [newActivity, ...(prev.activities || [])] }
+          : prev
+      );
+      setActivityForm({ type: "CALL", subject: "", description: "", dueDate: "" });
+      setShowActivityForm(false);
+    } catch (err) {
+      console.error("Error creating activity:", err);
+    } finally {
+      setActivitySaving(false);
+    }
+  };
+
+  // ── Note CRUD ──
+  const handleCreateNote = async () => {
+    if (!noteContent.trim() || !currentUserId) return;
+    setNoteSaving(true);
+    try {
+      const res = await fetch("/api/notes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          content: noteContent,
+          companyId,
+          authorId: currentUserId,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to create note");
+      const newNote = await res.json();
+      setCompany((prev) =>
+        prev
+          ? { ...prev, notes: [newNote, ...(prev.notes || [])] }
+          : prev
+      );
+      setNoteContent("");
+      setShowNoteForm(false);
+    } catch (err) {
+      console.error("Error creating note:", err);
+    } finally {
+      setNoteSaving(false);
+    }
+  };
+
+  const handleUpdateNote = async (noteId: string) => {
+    if (!editingNoteContent.trim()) return;
+    setNoteEditSaving(true);
+    try {
+      const res = await fetch(`/api/notes/${noteId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: editingNoteContent }),
+      });
+      if (!res.ok) throw new Error("Failed to update note");
+      const updatedNote = await res.json();
+      setCompany((prev) =>
+        prev
+          ? {
+              ...prev,
+              notes: (prev.notes || []).map((n) => (n.id === noteId ? updatedNote : n)),
+            }
+          : prev
+      );
+      setEditingNoteId(null);
+      setEditingNoteContent("");
+    } catch (err) {
+      console.error("Error updating note:", err);
+    } finally {
+      setNoteEditSaving(false);
+    }
+  };
+
+  const handleDeleteNote = async (noteId: string) => {
+    try {
+      const res = await fetch(`/api/notes/${noteId}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Failed to delete note");
+      setCompany((prev) =>
+        prev
+          ? { ...prev, notes: (prev.notes || []).filter((n) => n.id !== noteId) }
+          : prev
+      );
+    } catch (err) {
+      console.error("Error deleting note:", err);
+    }
+  };
+
+  // ── Enrich ──
   const handleEnrich = async () => {
     if (!company?.website) return;
     setEnriching(true);
@@ -264,6 +420,7 @@ export default function CompanyDetailPage() {
     }
   };
 
+  // ── Helpers ──
   const getSizeLabel = (size?: Company["size"]): string => {
     const labels: Record<string, string> = {
       SOLE_TRADER: "Sole Trader",
@@ -404,7 +561,7 @@ export default function CompanyDetailPage() {
       <PageHeader title={company.name} subtitle={company.tradingName || undefined} />
 
       <div className="p-8">
-        {/* Top bar: back + enrich */}
+        {/* Top bar */}
         <div className="flex items-center justify-between mb-6">
           <button
             onClick={() => router.back()}
@@ -451,14 +608,11 @@ export default function CompanyDetailPage() {
         {/* ═══════ Hero Card ═══════ */}
         <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden mb-6 shadow-sm">
           <div className={`h-2 bg-gradient-to-r ${getGradient(company.id)}`} />
-
           <div className="p-6 sm:p-8">
             <div className="flex flex-col sm:flex-row items-start gap-5">
-              {/* Company avatar */}
               <div className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${getGradient(company.id)} flex items-center justify-center text-white text-2xl font-bold flex-shrink-0 shadow-md`}>
                 {company.name[0]}
               </div>
-
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-3 flex-wrap">
                   <h1 className="text-2xl font-bold text-slate-900">{company.name}</h1>
@@ -481,13 +635,10 @@ export default function CompanyDetailPage() {
                 )}
 
                 {/* Tags */}
-                {company.tags && company.tags.length > 0 && (
+                {((company.tags && company.tags.length > 0) || company.industry) && (
                   <div className="flex flex-wrap gap-1.5 mt-3">
-                    {company.tags.map((ct) => (
-                      <span
-                        key={ct.id}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 bg-slate-100 text-slate-600 rounded-md text-xs font-medium"
-                      >
+                    {company.tags?.map((ct) => (
+                      <span key={ct.id} className="inline-flex items-center gap-1 px-2 py-0.5 bg-slate-100 text-slate-600 rounded-md text-xs font-medium">
                         <Tag className="w-2.5 h-2.5" />
                         {ct.tag.name}
                       </span>
@@ -499,56 +650,31 @@ export default function CompanyDetailPage() {
                     )}
                   </div>
                 )}
-                {!company.tags?.length && company.industry && (
-                  <div className="mt-3">
-                    <span className="inline-flex items-center px-2.5 py-1 bg-indigo-50 text-indigo-700 rounded-lg text-xs font-medium">
-                      {company.industry}
-                    </span>
-                  </div>
-                )}
 
                 {/* Quick links */}
                 <div className="flex items-center gap-2 mt-4 flex-wrap">
                   {company.website && (
-                    <a
-                      href={company.website}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 rounded-lg text-xs font-medium transition-colors"
-                    >
-                      <Globe className="w-3.5 h-3.5" />
-                      Website
+                    <a href={company.website} target="_blank" rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 rounded-lg text-xs font-medium transition-colors">
+                      <Globe className="w-3.5 h-3.5" /> Website
                     </a>
                   )}
                   {company.linkedIn && (
-                    <a
-                      href={company.linkedIn}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0077B5]/10 hover:bg-[#0077B5]/20 text-[#0077B5] rounded-lg text-xs font-medium transition-colors"
-                    >
-                      <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="currentColor">
-                        <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z" />
-                      </svg>
-                      LinkedIn
+                    <a href={company.linkedIn} target="_blank" rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0077B5]/10 hover:bg-[#0077B5]/20 text-[#0077B5] rounded-lg text-xs font-medium transition-colors">
+                      <ExternalLink className="w-3.5 h-3.5" /> LinkedIn
                     </a>
                   )}
                   {company.mainPhone && (
-                    <a
-                      href={`tel:${company.mainPhone}`}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-green-50 hover:text-green-700 text-slate-700 rounded-lg text-xs font-medium transition-colors"
-                    >
-                      <Phone className="w-3.5 h-3.5" />
-                      Call
+                    <a href={`tel:${company.mainPhone}`}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-green-50 hover:text-green-700 text-slate-700 rounded-lg text-xs font-medium transition-colors">
+                      <Phone className="w-3.5 h-3.5" /> Call
                     </a>
                   )}
                   {company.mainEmail && (
-                    <a
-                      href={`mailto:${company.mainEmail}`}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 rounded-lg text-xs font-medium transition-colors"
-                    >
-                      <Mail className="w-3.5 h-3.5" />
-                      Email
+                    <a href={`mailto:${company.mainEmail}`}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 rounded-lg text-xs font-medium transition-colors">
+                      <Mail className="w-3.5 h-3.5" /> Email
                     </a>
                   )}
                 </div>
@@ -557,7 +683,7 @@ export default function CompanyDetailPage() {
           </div>
         </div>
 
-        {/* ═══════ Stat Cards Row ═══════ */}
+        {/* ═══════ Stat Cards ═══════ */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
             <p className="text-xs text-slate-500 mb-1">Contacts</p>
@@ -600,20 +726,14 @@ export default function CompanyDetailPage() {
                       <div className="flex-1 min-w-0">
                         <p className="text-xs text-slate-400 font-medium mb-0.5">Phone</p>
                         <div className="flex items-center gap-2">
-                          <a href={`tel:${company.mainPhone}`} className="text-sm text-slate-900 hover:text-indigo-600 transition-colors">
-                            {company.mainPhone}
-                          </a>
-                          <button
-                            onClick={() => copyToClipboard(company.mainPhone!, "phone")}
-                            className="opacity-0 group-hover:opacity-100 transition-opacity"
-                          >
+                          <a href={`tel:${company.mainPhone}`} className="text-sm text-slate-900 hover:text-indigo-600 transition-colors">{company.mainPhone}</a>
+                          <button onClick={() => copyToClipboard(company.mainPhone!, "phone")} className="opacity-0 group-hover:opacity-100 transition-opacity">
                             <Copy className={`w-3.5 h-3.5 ${copiedField === "phone" ? "text-green-500" : "text-slate-400"}`} />
                           </button>
                         </div>
                       </div>
                     </div>
                   )}
-
                   {company.mainEmail && (
                     <div className="group flex items-start gap-3">
                       <div className="w-9 h-9 rounded-xl bg-blue-50 flex items-center justify-center flex-shrink-0">
@@ -622,76 +742,55 @@ export default function CompanyDetailPage() {
                       <div className="flex-1 min-w-0">
                         <p className="text-xs text-slate-400 font-medium mb-0.5">Email</p>
                         <div className="flex items-center gap-2">
-                          <a href={`mailto:${company.mainEmail}`} className="text-sm text-slate-900 hover:text-indigo-600 truncate transition-colors">
-                            {company.mainEmail}
-                          </a>
-                          <button
-                            onClick={() => copyToClipboard(company.mainEmail!, "email")}
-                            className="opacity-0 group-hover:opacity-100 transition-opacity"
-                          >
+                          <a href={`mailto:${company.mainEmail}`} className="text-sm text-slate-900 hover:text-indigo-600 truncate transition-colors">{company.mainEmail}</a>
+                          <button onClick={() => copyToClipboard(company.mainEmail!, "email")} className="opacity-0 group-hover:opacity-100 transition-opacity">
                             <Copy className={`w-3.5 h-3.5 ${copiedField === "email" ? "text-green-500" : "text-slate-400"}`} />
                           </button>
                         </div>
                       </div>
                     </div>
                   )}
-
                   {company.website && (
                     <div className="flex items-start gap-3">
-                      <div className="w-9 h-9 rounded-xl bg-indigo-50 flex items-center justify-center flex-shrink-0">
-                        <Globe className="w-4 h-4 text-indigo-500" />
-                      </div>
+                      <div className="w-9 h-9 rounded-xl bg-indigo-50 flex items-center justify-center flex-shrink-0"><Globe className="w-4 h-4 text-indigo-500" /></div>
                       <div className="flex-1 min-w-0">
                         <p className="text-xs text-slate-400 font-medium mb-0.5">Website</p>
                         <a href={company.website} target="_blank" rel="noopener noreferrer" className="text-sm text-indigo-600 hover:text-indigo-700 truncate flex items-center gap-1.5 transition-colors">
-                          {company.website.replace(/^https?:\/\//, "")}
-                          <ExternalLink className="w-3 h-3 flex-shrink-0" />
+                          {company.website.replace(/^https?:\/\//, "")} <ExternalLink className="w-3 h-3 flex-shrink-0" />
                         </a>
                       </div>
                     </div>
                   )}
-
                   {company.size && (
                     <div className="flex items-start gap-3">
-                      <div className="w-9 h-9 rounded-xl bg-violet-50 flex items-center justify-center flex-shrink-0">
-                        <Building2 className="w-4 h-4 text-violet-500" />
-                      </div>
+                      <div className="w-9 h-9 rounded-xl bg-violet-50 flex items-center justify-center flex-shrink-0"><Building2 className="w-4 h-4 text-violet-500" /></div>
                       <div>
                         <p className="text-xs text-slate-400 font-medium mb-0.5">Company Size</p>
                         <p className="text-sm text-slate-900">{getSizeLabel(company.size)}</p>
                       </div>
                     </div>
                   )}
-
                   {company.source && (
                     <div className="flex items-start gap-3">
-                      <div className="w-9 h-9 rounded-xl bg-amber-50 flex items-center justify-center flex-shrink-0">
-                        <TrendingUp className="w-4 h-4 text-amber-500" />
-                      </div>
+                      <div className="w-9 h-9 rounded-xl bg-amber-50 flex items-center justify-center flex-shrink-0"><TrendingUp className="w-4 h-4 text-amber-500" /></div>
                       <div>
                         <p className="text-xs text-slate-400 font-medium mb-0.5">Lead Source</p>
                         <p className="text-sm text-slate-900">{company.source}</p>
                       </div>
                     </div>
                   )}
-
                   {company.owner && (
                     <div className="flex items-start gap-3">
-                      <div className="w-9 h-9 rounded-xl bg-rose-50 flex items-center justify-center flex-shrink-0">
-                        <User className="w-4 h-4 text-rose-500" />
-                      </div>
+                      <div className="w-9 h-9 rounded-xl bg-rose-50 flex items-center justify-center flex-shrink-0"><User className="w-4 h-4 text-rose-500" /></div>
                       <div>
                         <p className="text-xs text-slate-400 font-medium mb-0.5">Owner</p>
                         <p className="text-sm text-slate-900">{company.owner.name}</p>
                       </div>
                     </div>
                   )}
-
                   {(company.addressLine1 || company.city || company.postcode) && (
                     <div className="flex items-start gap-3">
-                      <div className="w-9 h-9 rounded-xl bg-teal-50 flex items-center justify-center flex-shrink-0">
-                        <MapPin className="w-4 h-4 text-teal-500" />
-                      </div>
+                      <div className="w-9 h-9 rounded-xl bg-teal-50 flex items-center justify-center flex-shrink-0"><MapPin className="w-4 h-4 text-teal-500" /></div>
                       <div>
                         <p className="text-xs text-slate-400 font-medium mb-0.5">Address</p>
                         <p className="text-sm text-slate-900 leading-relaxed">
@@ -703,24 +802,18 @@ export default function CompanyDetailPage() {
                       </div>
                     </div>
                   )}
-
                   {company.registrationNumber && (
                     <div className="flex items-start gap-3">
-                      <div className="w-9 h-9 rounded-xl bg-slate-50 flex items-center justify-center flex-shrink-0">
-                        <Hash className="w-4 h-4 text-slate-400" />
-                      </div>
+                      <div className="w-9 h-9 rounded-xl bg-slate-50 flex items-center justify-center flex-shrink-0"><Hash className="w-4 h-4 text-slate-400" /></div>
                       <div>
                         <p className="text-xs text-slate-400 font-medium mb-0.5">Co. House No.</p>
                         <p className="text-sm text-slate-900">{company.registrationNumber}</p>
                       </div>
                     </div>
                   )}
-
                   {company.vatNumber && (
                     <div className="flex items-start gap-3">
-                      <div className="w-9 h-9 rounded-xl bg-slate-50 flex items-center justify-center flex-shrink-0">
-                        <Hash className="w-4 h-4 text-slate-400" />
-                      </div>
+                      <div className="w-9 h-9 rounded-xl bg-slate-50 flex items-center justify-center flex-shrink-0"><Hash className="w-4 h-4 text-slate-400" /></div>
                       <div>
                         <p className="text-xs text-slate-400 font-medium mb-0.5">VAT Number</p>
                         <p className="text-sm text-slate-900">{company.vatNumber}</p>
@@ -744,45 +837,32 @@ export default function CompanyDetailPage() {
                     <div className="mb-5">
                       <p className="text-xs text-slate-400 font-medium mb-2">Current Couriers</p>
                       <div className="flex flex-wrap gap-2">
-                        {company.currentCouriers.map((courier) => (
-                          <span key={courier} className="inline-flex items-center px-3 py-1.5 bg-blue-50 text-blue-700 rounded-lg text-xs font-medium">
-                            {courier}
-                          </span>
+                        {company.currentCouriers.map((c) => (
+                          <span key={c} className="inline-flex items-center px-3 py-1.5 bg-blue-50 text-blue-700 rounded-lg text-xs font-medium">{c}</span>
                         ))}
                       </div>
                     </div>
                   )}
-
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
                     {company.parcelsPerWeek !== undefined && company.parcelsPerWeek !== null && (
                       <div className="bg-gradient-to-br from-slate-50 to-slate-100 rounded-xl p-4 border border-slate-200">
                         <p className="text-xs text-slate-500 mb-1">Parcels / Week</p>
-                        <p className="text-2xl font-bold text-slate-900">
-                          {company.parcelsPerWeek.toLocaleString("en-GB")}
-                        </p>
+                        <p className="text-2xl font-bold text-slate-900">{company.parcelsPerWeek.toLocaleString("en-GB")}</p>
                       </div>
                     )}
                     {company.marginPerShipment !== undefined && company.marginPerShipment !== null && (
                       <div className="bg-gradient-to-br from-slate-50 to-slate-100 rounded-xl p-4 border border-slate-200">
                         <p className="text-xs text-slate-500 mb-1">Margin / Shipment</p>
-                        <p className="text-2xl font-bold text-slate-900">
-                          £{parseFloat(company.marginPerShipment.toString()).toFixed(2)}
-                        </p>
+                        <p className="text-2xl font-bold text-slate-900">£{parseFloat(company.marginPerShipment.toString()).toFixed(2)}</p>
                       </div>
                     )}
                     {company.totalWeeklyMargin !== undefined && company.totalWeeklyMargin !== null && (
                       <div className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-xl p-4 border border-green-200">
                         <p className="text-xs text-green-600 mb-1">Weekly Margin</p>
-                        <p className="text-2xl font-bold text-green-700">
-                          £{parseFloat(company.totalWeeklyMargin.toString()).toLocaleString("en-GB", {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                          })}
-                        </p>
+                        <p className="text-2xl font-bold text-green-700">£{parseFloat(company.totalWeeklyMargin.toString()).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                       </div>
                     )}
                   </div>
-
                   {company.competitorPricing && (
                     <div>
                       <p className="text-xs text-slate-400 font-medium mb-2">Competitor Pricing</p>
@@ -804,21 +884,113 @@ export default function CompanyDetailPage() {
                 </div>
                 <div className="p-6">
                   <div className="flex flex-wrap gap-2">
-                    {company.ecommercePlatforms.map((platform) => (
-                      <span key={platform} className="inline-flex items-center px-3 py-1.5 bg-purple-50 text-purple-700 rounded-lg text-xs font-medium">
-                        {platform}
-                      </span>
+                    {company.ecommercePlatforms.map((p) => (
+                      <span key={p} className="inline-flex items-center px-3 py-1.5 bg-purple-50 text-purple-700 rounded-lg text-xs font-medium">{p}</span>
                     ))}
                   </div>
                 </div>
               </div>
             )}
 
-            {/* Activity Timeline */}
+            {/* ═══════ Activity Timeline with Add Form ═══════ */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-              <div className="px-6 py-4 border-b border-slate-100">
+              <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-slate-900 uppercase tracking-wider">Activity Timeline</h2>
+                <button
+                  onClick={() => setShowActivityForm(!showActivityForm)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-xs font-medium"
+                >
+                  {showActivityForm ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                  {showActivityForm ? "Cancel" : "Add Activity"}
+                </button>
               </div>
+
+              {/* Add Activity Form */}
+              {showActivityForm && (
+                <div className="px-6 py-5 border-b border-slate-100 bg-slate-50">
+                  <div className="space-y-3">
+                    {/* Type selector — pill buttons */}
+                    <div>
+                      <label className="text-xs text-slate-500 font-medium mb-2 block">Type</label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {ACTIVITY_TYPES.map((at) => (
+                          <button
+                            key={at.value}
+                            onClick={() => setActivityForm((f) => ({ ...f, type: at.value }))}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors border ${
+                              activityForm.type === at.value
+                                ? "bg-indigo-600 text-white border-indigo-600"
+                                : "bg-white text-slate-600 border-slate-200 hover:border-indigo-300 hover:text-indigo-600"
+                            }`}
+                          >
+                            {at.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Subject */}
+                    <div>
+                      <label className="text-xs text-slate-500 font-medium mb-1 block">Subject</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Introductory call with decision maker"
+                        value={activityForm.subject}
+                        onChange={(e) => setActivityForm((f) => ({ ...f, subject: e.target.value }))}
+                        className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400"
+                      />
+                    </div>
+
+                    {/* Description */}
+                    <div>
+                      <label className="text-xs text-slate-500 font-medium mb-1 block">Description (optional)</label>
+                      <textarea
+                        placeholder="Any additional details..."
+                        rows={2}
+                        value={activityForm.description}
+                        onChange={(e) => setActivityForm((f) => ({ ...f, description: e.target.value }))}
+                        className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 resize-none"
+                      />
+                    </div>
+
+                    {/* Due date */}
+                    <div>
+                      <label className="text-xs text-slate-500 font-medium mb-1 block">Due Date (optional)</label>
+                      <input
+                        type="date"
+                        value={activityForm.dueDate}
+                        onChange={(e) => setActivityForm((f) => ({ ...f, dueDate: e.target.value }))}
+                        className="px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400"
+                      />
+                    </div>
+
+                    {/* Save button */}
+                    <div className="flex justify-end pt-1">
+                      <button
+                        onClick={handleCreateActivity}
+                        disabled={!activityForm.subject.trim() || activitySaving}
+                        className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {activitySaving ? (
+                          <>
+                            <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                            </svg>
+                            Saving...
+                          </>
+                        ) : (
+                          <>
+                            <Check className="w-4 h-4" />
+                            Save Activity
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div className="p-6">
                 {company.activities && company.activities.length > 0 ? (
                   <div className="relative">
@@ -853,26 +1025,136 @@ export default function CompanyDetailPage() {
                       <Activity className="w-5 h-5 text-slate-400" />
                     </div>
                     <p className="text-sm text-slate-500">No activity recorded yet</p>
+                    <button
+                      onClick={() => setShowActivityForm(true)}
+                      className="text-sm text-indigo-600 hover:text-indigo-700 font-medium mt-2"
+                    >
+                      Log your first activity
+                    </button>
                   </div>
                 )}
               </div>
             </div>
 
-            {/* Notes */}
+            {/* ═══════ Notes with Add & Edit ═══════ */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-              <div className="px-6 py-4 border-b border-slate-100">
+              <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-slate-900 uppercase tracking-wider">Notes</h2>
+                <button
+                  onClick={() => setShowNoteForm(!showNoteForm)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-xs font-medium"
+                >
+                  {showNoteForm ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                  {showNoteForm ? "Cancel" : "Add Note"}
+                </button>
               </div>
+
+              {/* Add Note Form */}
+              {showNoteForm && (
+                <div className="px-6 py-5 border-b border-slate-100 bg-slate-50">
+                  <div className="space-y-3">
+                    <textarea
+                      placeholder="Write your note here..."
+                      rows={3}
+                      value={noteContent}
+                      onChange={(e) => setNoteContent(e.target.value)}
+                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 resize-none"
+                      autoFocus
+                    />
+                    <div className="flex justify-end">
+                      <button
+                        onClick={handleCreateNote}
+                        disabled={!noteContent.trim() || noteSaving}
+                        className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {noteSaving ? (
+                          <>
+                            <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                            </svg>
+                            Saving...
+                          </>
+                        ) : (
+                          <>
+                            <Check className="w-4 h-4" />
+                            Save Note
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div className="p-6">
                 {company.notes && company.notes.length > 0 ? (
                   <div className="space-y-4">
                     {company.notes.map((note) => (
-                      <div key={note.id} className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                        <div className="flex items-center justify-between mb-2">
-                          <p className="text-xs font-semibold text-slate-700">{note.author?.name || "Unknown"}</p>
-                          <p className="text-xs text-slate-400">{format(new Date(note.createdAt), "d MMM yyyy")}</p>
-                        </div>
-                        <p className="text-sm text-slate-700 leading-relaxed">{note.content}</p>
+                      <div key={note.id} className="p-4 rounded-xl bg-slate-50 border border-slate-100 group">
+                        {editingNoteId === note.id ? (
+                          /* ── Edit mode ── */
+                          <div className="space-y-3">
+                            <textarea
+                              rows={3}
+                              value={editingNoteContent}
+                              onChange={(e) => setEditingNoteContent(e.target.value)}
+                              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 resize-none bg-white"
+                              autoFocus
+                            />
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                onClick={() => { setEditingNoteId(null); setEditingNoteContent(""); }}
+                                className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-800 transition-colors"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                onClick={() => handleUpdateNote(note.id)}
+                                disabled={!editingNoteContent.trim() || noteEditSaving}
+                                className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-xs font-medium disabled:opacity-50"
+                              >
+                                {noteEditSaving ? (
+                                  <svg className="animate-spin h-3.5 w-3.5" viewBox="0 0 24 24">
+                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                                  </svg>
+                                ) : (
+                                  <Save className="w-3.5 h-3.5" />
+                                )}
+                                Save
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          /* ── Display mode ── */
+                          <>
+                            <div className="flex items-center justify-between mb-2">
+                              <p className="text-xs font-semibold text-slate-700">{note.author?.name || "Unknown"}</p>
+                              <div className="flex items-center gap-2">
+                                <p className="text-xs text-slate-400">{format(new Date(note.createdAt), "d MMM yyyy")}</p>
+                                {/* Edit & delete buttons — show on hover */}
+                                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                  <button
+                                    onClick={() => { setEditingNoteId(note.id); setEditingNoteContent(note.content); }}
+                                    className="p-1 rounded hover:bg-slate-200 text-slate-400 hover:text-slate-600 transition-colors"
+                                    title="Edit note"
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    onClick={() => handleDeleteNote(note.id)}
+                                    className="p-1 rounded hover:bg-red-100 text-slate-400 hover:text-red-600 transition-colors"
+                                    title="Delete note"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                            <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">{note.content}</p>
+                          </>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -882,6 +1164,12 @@ export default function CompanyDetailPage() {
                       <MessageSquare className="w-5 h-5 text-slate-400" />
                     </div>
                     <p className="text-sm text-slate-500">No notes yet</p>
+                    <button
+                      onClick={() => setShowNoteForm(true)}
+                      className="text-sm text-indigo-600 hover:text-indigo-700 font-medium mt-2"
+                    >
+                      Write your first note
+                    </button>
                   </div>
                 )}
               </div>
@@ -897,17 +1185,14 @@ export default function CompanyDetailPage() {
                 <h3 className="text-sm font-semibold text-slate-900 uppercase tracking-wider flex items-center gap-2">
                   Deals
                   {company.deals && company.deals.length > 0 && (
-                    <span className="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">
-                      {company.deals.length}
-                    </span>
+                    <span className="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">{company.deals.length}</span>
                   )}
                 </h3>
                 <button
                   onClick={() => router.push(`/deals/new?companyId=${company.id}`)}
                   className="flex items-center gap-1 px-2.5 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-xs font-medium"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  New
+                  <Plus className="w-3.5 h-3.5" /> New
                 </button>
               </div>
               <div className="p-4">
@@ -915,29 +1200,17 @@ export default function CompanyDetailPage() {
                   <div className="space-y-2.5">
                     {company.deals.map((deal) => (
                       <div key={deal.id} className="p-3 rounded-xl border border-slate-100 hover:border-slate-200 transition-all">
-                        <button
-                          onClick={() => router.push(`/deals/${deal.id}`)}
-                          className="group w-full text-left"
-                        >
-                          <p className="font-medium text-sm text-slate-900 truncate group-hover:text-indigo-700 transition-colors mb-2">
-                            {deal.title}
-                          </p>
+                        <button onClick={() => router.push(`/deals/${deal.id}`)} className="group w-full text-left">
+                          <p className="font-medium text-sm text-slate-900 truncate group-hover:text-indigo-700 transition-colors mb-2">{deal.title}</p>
                           <div className="flex items-center justify-between gap-2">
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium ${getDealStageColor(deal.stage.name)}`}>
-                              {deal.stage.name}
-                            </span>
+                            <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium ${getDealStageColor(deal.stage.name)}`}>{deal.stage.name}</span>
                             {deal.value && (
                               <span className="text-sm font-semibold text-slate-700">
-                                £{parseFloat(deal.value.toString()).toLocaleString("en-GB", {
-                                  minimumFractionDigits: 0,
-                                  maximumFractionDigits: 0,
-                                })}
+                                £{parseFloat(deal.value.toString()).toLocaleString("en-GB", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
                               </span>
                             )}
                           </div>
                         </button>
-
-                        {/* Demo status */}
                         <div className="mt-2.5 pt-2.5 border-t border-slate-100">
                           <div className="flex items-center justify-between">
                             <label className="text-xs text-slate-400">Demo</label>
@@ -964,12 +1237,7 @@ export default function CompanyDetailPage() {
                       <TrendingUp className="w-4 h-4 text-slate-400" />
                     </div>
                     <p className="text-xs text-slate-500 mb-2">No deals yet</p>
-                    <button
-                      onClick={() => router.push(`/deals/new?companyId=${company.id}`)}
-                      className="text-xs text-indigo-600 hover:text-indigo-700 font-medium"
-                    >
-                      Create first deal
-                    </button>
+                    <button onClick={() => router.push(`/deals/new?companyId=${company.id}`)} className="text-xs text-indigo-600 hover:text-indigo-700 font-medium">Create first deal</button>
                   </div>
                 )}
               </div>
@@ -981,19 +1249,14 @@ export default function CompanyDetailPage() {
                 <h3 className="text-sm font-semibold text-slate-900 uppercase tracking-wider flex items-center gap-2">
                   Contacts
                   {company.contacts && company.contacts.length > 0 && (
-                    <span className="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">
-                      {company.contacts.length}
-                    </span>
+                    <span className="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">{company.contacts.length}</span>
                   )}
                 </h3>
                 <button
-                  onClick={() =>
-                    router.push(`/contacts/new?companyId=${company.id}&companyName=${encodeURIComponent(company.name)}`)
-                  }
+                  onClick={() => router.push(`/contacts/new?companyId=${company.id}&companyName=${encodeURIComponent(company.name)}`)}
                   className="flex items-center gap-1 px-2.5 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-xs font-medium"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  New
+                  <Plus className="w-3.5 h-3.5" /> New
                 </button>
               </div>
               <div className="p-4">
@@ -1010,19 +1273,11 @@ export default function CompanyDetailPage() {
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <p className="text-sm font-medium text-slate-900 truncate group-hover:text-indigo-700 transition-colors">
-                              {contact.firstName} {contact.lastName}
-                            </p>
-                            {contact.isPrimaryContact && (
-                              <UserCheck className="w-3 h-3 text-indigo-500 flex-shrink-0" />
-                            )}
-                            {contact.isDecisionMaker && (
-                              <Star className="w-3 h-3 text-amber-500 fill-amber-500 flex-shrink-0" />
-                            )}
+                            <p className="text-sm font-medium text-slate-900 truncate group-hover:text-indigo-700 transition-colors">{contact.firstName} {contact.lastName}</p>
+                            {contact.isPrimaryContact && <UserCheck className="w-3 h-3 text-indigo-500 flex-shrink-0" />}
+                            {contact.isDecisionMaker && <Star className="w-3 h-3 text-amber-500 fill-amber-500 flex-shrink-0" />}
                           </div>
-                          {contact.jobTitle && (
-                            <p className="text-xs text-slate-500 truncate">{contact.jobTitle}</p>
-                          )}
+                          {contact.jobTitle && <p className="text-xs text-slate-500 truncate">{contact.jobTitle}</p>}
                         </div>
                         <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-indigo-400 transition-colors flex-shrink-0" />
                       </button>
@@ -1035,9 +1290,7 @@ export default function CompanyDetailPage() {
                     </div>
                     <p className="text-xs text-slate-500 mb-2">No contacts yet</p>
                     <button
-                      onClick={() =>
-                        router.push(`/contacts/new?companyId=${company.id}&companyName=${encodeURIComponent(company.name)}`)
-                      }
+                      onClick={() => router.push(`/contacts/new?companyId=${company.id}&companyName=${encodeURIComponent(company.name)}`)}
                       className="text-xs text-indigo-600 hover:text-indigo-700 font-medium"
                     >
                       Add first contact
@@ -1049,9 +1302,7 @@ export default function CompanyDetailPage() {
 
             {/* Metadata */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-              <p className="text-xs text-slate-400">
-                Created {format(new Date(company.createdAt), "d MMM yyyy")}
-              </p>
+              <p className="text-xs text-slate-400">Created {format(new Date(company.createdAt), "d MMM yyyy")}</p>
             </div>
           </div>
         </div>

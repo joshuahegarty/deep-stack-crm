@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import PageHeader from "@/components/page-header";
-import { Plus, Search, Building2, ChevronRight, Users, TrendingUp } from "lucide-react";
+import { Plus, Search, Building2, Users, TrendingUp } from "lucide-react";
 import { format } from "date-fns";
 
 interface Company {
@@ -74,16 +74,15 @@ export default function CompaniesPage() {
   };
 
   const getStatusBadge = (status?: string) => {
-    const configs: Record<string, { label: string; bg: string; text: string; border: string }> = {
-      PROSPECT: { label: "Prospect", bg: "bg-amber-50", text: "text-amber-700", border: "border-amber-200" },
-      QUALIFIED: { label: "Qualified", bg: "bg-blue-50", text: "text-blue-700", border: "border-blue-200" },
-      ACTIVE_CUSTOMER: { label: "Active Customer", bg: "bg-green-50", text: "text-green-700", border: "border-green-200" },
-      INACTIVE: { label: "Inactive", bg: "bg-slate-50", text: "text-slate-600", border: "border-slate-200" },
-      CHURNED: { label: "Churned", bg: "bg-red-50", text: "text-red-700", border: "border-red-200" },
-      DO_NOT_CONTACT: { label: "Do Not Contact", bg: "bg-red-50", text: "text-red-700", border: "border-red-200" },
+    const configs: Record<string, { label: string; classes: string }> = {
+      PROSPECT: { label: "Prospect", classes: "bg-amber-50 text-amber-700 border-amber-200" },
+      QUALIFIED: { label: "Qualified", classes: "bg-blue-50 text-blue-700 border-blue-200" },
+      ACTIVE_CUSTOMER: { label: "Active Customer", classes: "bg-green-50 text-green-700 border-green-200" },
+      INACTIVE: { label: "Inactive", classes: "bg-slate-50 text-slate-600 border-slate-200" },
+      CHURNED: { label: "Churned", classes: "bg-red-50 text-red-700 border-red-200" },
+      DO_NOT_CONTACT: { label: "Do Not Contact", classes: "bg-red-50 text-red-700 border-red-200" },
     };
-    const config = configs[status || ""] || { label: "—", bg: "bg-slate-50", text: "text-slate-600", border: "border-slate-200" };
-    return config;
+    return configs[status || ""] || { label: "—", classes: "bg-slate-50 text-slate-600 border-slate-200" };
   };
 
   return (
@@ -121,21 +120,9 @@ export default function CompaniesPage() {
 
         {/* Loading */}
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="space-y-2">
             {[...Array(6)].map((_, i) => (
-              <div key={i} className="bg-white rounded-xl border border-slate-200 p-5 animate-pulse">
-                <div className="flex items-center gap-4 mb-4">
-                  <div className="w-11 h-11 rounded-xl bg-slate-200" />
-                  <div className="flex-1">
-                    <div className="h-4 bg-slate-200 rounded w-32 mb-2" />
-                    <div className="h-3 bg-slate-100 rounded w-24" />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <div className="h-3 bg-slate-100 rounded w-full" />
-                  <div className="h-3 bg-slate-100 rounded w-2/3" />
-                </div>
-              </div>
+              <div key={i} className="bg-white rounded-xl border border-slate-200 p-4 animate-pulse h-16" />
             ))}
           </div>
         ) : companies.length === 0 ? (
@@ -154,74 +141,64 @@ export default function CompaniesPage() {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {companies.map((company) => {
-              const statusConfig = getStatusBadge(company.status);
-              return (
-                <div
-                  key={company.id}
-                  onClick={() => router.push(`/companies/${company.id}`)}
-                  className="group bg-white rounded-xl border border-slate-200 hover:border-indigo-200 hover:shadow-lg hover:shadow-indigo-500/5 transition-all duration-200 cursor-pointer overflow-hidden"
-                >
-                  {/* Card top accent */}
-                  <div className={`h-1 bg-gradient-to-r ${getGradient(company.id)}`} />
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+            {/* List */}
+            <div className="divide-y divide-slate-100">
+              {companies.map((company) => {
+                const statusConfig = getStatusBadge(company.status);
+                return (
+                  <div
+                    key={company.id}
+                    onClick={() => router.push(`/companies/${company.id}`)}
+                    className="group flex items-center gap-4 px-5 py-3.5 hover:bg-slate-50 cursor-pointer transition-colors"
+                  >
+                    {/* Avatar */}
+                    <div className={`w-9 h-9 rounded-lg bg-gradient-to-br ${getGradient(company.id)} flex items-center justify-center text-white text-sm font-bold flex-shrink-0`}>
+                      {company.name[0]}
+                    </div>
 
-                  <div className="p-5">
-                    {/* Header row */}
-                    <div className="flex items-start gap-3.5 mb-3">
-                      {/* Avatar */}
-                      <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${getGradient(company.id)} flex items-center justify-center text-white text-base font-bold flex-shrink-0 shadow-sm`}>
-                        {company.name[0]}
-                      </div>
-
-                      <div className="flex-1 min-w-0">
-                        <h3 className="font-semibold text-slate-900 truncate text-[15px] group-hover:text-indigo-700 transition-colors">
+                    {/* Name + trading name */}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="font-semibold text-slate-900 truncate text-sm group-hover:text-indigo-700 transition-colors">
                           {company.name}
-                        </h3>
+                        </p>
                         {company.tradingName && company.tradingName !== company.name && (
-                          <p className="text-xs text-slate-400 truncate">t/a {company.tradingName}</p>
+                          <span className="text-xs text-slate-400 truncate hidden sm:inline">t/a {company.tradingName}</span>
                         )}
                       </div>
-
-                      <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-indigo-400 transition-colors flex-shrink-0 mt-1" />
+                      {company.industry && (
+                        <p className="text-xs text-slate-500 mt-0.5">{company.industry}</p>
+                      )}
                     </div>
 
-                    {/* Status + industry badges */}
-                    <div className="flex items-center gap-2 mb-3 flex-wrap">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border ${statusConfig.bg} ${statusConfig.text} ${statusConfig.border}`}>
+                    {/* Location */}
+                    <div className="hidden md:block text-xs text-slate-500 w-28 truncate text-right">
+                      {company.city || company.postcode ? `${company.city || ""}${company.city && company.postcode ? ", " : ""}${company.postcode || ""}` : ""}
+                    </div>
+
+                    {/* Status */}
+                    <div className="hidden sm:block">
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border ${statusConfig.classes}`}>
                         {statusConfig.label}
                       </span>
-                      {company.industry && (
-                        <span className="inline-flex items-center px-2 py-0.5 bg-indigo-50 text-indigo-600 rounded-md text-xs font-medium">
-                          {company.industry}
-                        </span>
-                      )}
                     </div>
 
-                    {/* Info rows */}
-                    <div className="space-y-1.5">
-                      {(company.city || company.postcode) && (
-                        <p className="text-xs text-slate-500">
-                          {company.city}{company.city && company.postcode ? ", " : ""}{company.postcode}
-                        </p>
-                      )}
-                    </div>
-
-                    {/* Footer stats */}
-                    <div className="mt-3 pt-3 border-t border-slate-100 flex items-center gap-4">
-                      <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                    {/* Stats */}
+                    <div className="hidden lg:flex items-center gap-3 text-xs text-slate-500 flex-shrink-0">
+                      <span className="flex items-center gap-1">
                         <Users className="w-3.5 h-3.5 text-slate-400" />
-                        <span>{company._count?.contacts || 0} contact{(company._count?.contacts || 0) !== 1 ? "s" : ""}</span>
-                      </div>
-                      <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                        {company._count?.contacts || 0}
+                      </span>
+                      <span className="flex items-center gap-1">
                         <TrendingUp className="w-3.5 h-3.5 text-slate-400" />
-                        <span>{company._count?.deals || 0} deal{(company._count?.deals || 0) !== 1 ? "s" : ""}</span>
-                      </div>
+                        {company._count?.deals || 0}
+                      </span>
                     </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         )}
       </div>
