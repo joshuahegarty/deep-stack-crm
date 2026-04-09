@@ -3,8 +3,10 @@
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import PageHeader from "@/components/page-header";
-import { Plus, Search, User, Star, UserCheck } from "lucide-react";
-import { format } from "date-fns";
+import {
+  Plus, Search, User, Star, UserCheck, Mail, Phone,
+  Building2, ChevronRight, Briefcase,
+} from "lucide-react";
 
 interface Contact {
   id: string;
@@ -15,6 +17,8 @@ interface Contact {
   directPhone?: string;
   jobTitle?: string;
   department?: string;
+  linkedIn?: string;
+  photoUrl?: string;
   isPrimaryContact?: boolean;
   isDecisionMaker?: boolean;
   status: string;
@@ -22,13 +26,15 @@ interface Contact {
   createdAt: string;
 }
 
-const AVATAR_COLOURS = [
-  "bg-red-500",
-  "bg-orange-500",
-  "bg-amber-500",
-  "bg-emerald-500",
-  "bg-blue-500",
-  "bg-violet-500",
+const AVATAR_GRADIENTS = [
+  "from-indigo-500 to-purple-600",
+  "from-rose-500 to-pink-600",
+  "from-amber-500 to-orange-600",
+  "from-emerald-500 to-teal-600",
+  "from-blue-500 to-cyan-600",
+  "from-violet-500 to-fuchsia-600",
+  "from-red-500 to-rose-600",
+  "from-sky-500 to-blue-600",
 ];
 
 export default function ContactsPage() {
@@ -70,33 +76,9 @@ export default function ContactsPage() {
     [debounceTimer]
   );
 
-  const getAvatarColour = (firstName: string): string => {
-    const charCode = firstName.charAt(0).toUpperCase().charCodeAt(0);
-    return AVATAR_COLOURS[charCode % AVATAR_COLOURS.length];
-  };
-
-  const getStatusBadgeStyle = (status: string) => {
-    const map: Record<string, string> = {
-      LEAD: "bg-amber-100 text-amber-800 border-amber-200",
-      ACTIVE: "bg-green-100 text-green-800 border-green-200",
-      CUSTOMER: "bg-green-100 text-green-800 border-green-200",
-      INACTIVE: "bg-slate-100 text-slate-600 border-slate-200",
-      CHURNED: "bg-red-100 text-red-800 border-red-200",
-      DO_NOT_CONTACT: "bg-red-100 text-red-800 border-red-200",
-    };
-    return map[status] || "bg-slate-100 text-slate-600 border-slate-200";
-  };
-
-  const getStatusLabel = (status: string): string => {
-    const labels: Record<string, string> = {
-      LEAD: "Lead",
-      ACTIVE: "Active",
-      CUSTOMER: "Customer",
-      INACTIVE: "Inactive",
-      CHURNED: "Churned",
-      DO_NOT_CONTACT: "Do Not Contact",
-    };
-    return labels[status] || status;
+  const getGradient = (id: string): string => {
+    const code = id.charCodeAt(0) + id.charCodeAt(1);
+    return AVATAR_GRADIENTS[code % AVATAR_GRADIENTS.length];
   };
 
   return (
@@ -117,167 +99,157 @@ export default function ContactsPage() {
       <div className="p-8">
         {/* Search */}
         <div className="mb-6">
-          <div className="relative">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+          <div className="relative max-w-md">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
               type="text"
-              placeholder="Search by name or email..."
+              placeholder="Search contacts..."
               value={searchInput}
               onChange={(e) => handleSearchChange(e.target.value)}
-              className="w-full pl-12 pr-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
+              className="w-full pl-11 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 transition-all shadow-sm"
             />
           </div>
+          {!loading && contacts.length > 0 && (
+            <p className="text-xs text-slate-400 mt-2">{contacts.length} contact{contacts.length !== 1 ? "s" : ""}</p>
+          )}
         </div>
 
-        {/* Table */}
+        {/* Loading */}
         {loading ? (
-          <div className="space-y-3">
-            {[...Array(5)].map((_, i) => (
-              <div
-                key={i}
-                className="bg-white rounded-lg border border-slate-200 p-4 animate-pulse h-16"
-              />
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {[...Array(6)].map((_, i) => (
+              <div key={i} className="bg-white rounded-xl border border-slate-200 p-5 animate-pulse">
+                <div className="flex items-center gap-4 mb-4">
+                  <div className="w-12 h-12 rounded-full bg-slate-200" />
+                  <div className="flex-1">
+                    <div className="h-4 bg-slate-200 rounded w-32 mb-2" />
+                    <div className="h-3 bg-slate-100 rounded w-24" />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <div className="h-3 bg-slate-100 rounded w-full" />
+                  <div className="h-3 bg-slate-100 rounded w-2/3" />
+                </div>
+              </div>
             ))}
           </div>
         ) : contacts.length === 0 ? (
-          <div className="bg-white rounded-lg border border-slate-200 p-12 text-center">
-            <User className="w-12 h-12 text-slate-300 mx-auto mb-4" />
-            <p className="text-slate-600 font-medium mb-4">
-              No contacts yet. Add your first contact to get started.
-            </p>
+          <div className="bg-white rounded-xl border border-slate-200 p-16 text-center">
+            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center mx-auto mb-4">
+              <User className="w-8 h-8 text-white" />
+            </div>
+            <h3 className="text-lg font-semibold text-slate-900 mb-2">No contacts yet</h3>
+            <p className="text-slate-500 mb-6 text-sm">Add your first contact to get started.</p>
             <button
               onClick={() => router.push("/contacts/new")}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors font-medium"
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors font-medium"
             >
               <Plus className="w-4 h-4" />
               Add Contact
             </button>
           </div>
         ) : (
-          <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
-            {/* Table Header */}
-            <table className="w-full">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200">
-                  <th className="text-left px-6 py-3 text-sm font-medium text-slate-700">
-                    Contact
-                  </th>
-                  <th className="text-left px-6 py-3 text-sm font-medium text-slate-700">
-                    Company
-                  </th>
-                  <th className="text-left px-6 py-3 text-sm font-medium text-slate-700">
-                    Email
-                  </th>
-                  <th className="text-left px-6 py-3 text-sm font-medium text-slate-700">
-                    Phone
-                  </th>
-                  <th className="text-left px-6 py-3 text-sm font-medium text-slate-700">
-                    Department
-                  </th>
-                  <th className="text-center px-4 py-3 text-sm font-medium text-slate-700 w-12" title="Primary Contact">
-                    <UserCheck className="w-4 h-4 mx-auto text-slate-400" />
-                  </th>
-                  <th className="text-center px-4 py-3 text-sm font-medium text-slate-700 w-12" title="Decision Maker">
-                    <Star className="w-4 h-4 mx-auto text-slate-400" />
-                  </th>
-                  <th className="text-left px-6 py-3 text-sm font-medium text-slate-700">
-                    Created
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {contacts.map((contact) => (
-                  <tr
-                    key={contact.id}
-                    onClick={() => router.push(`/contacts/${contact.id}`)}
-                    className="hover:bg-slate-50 cursor-pointer transition-colors"
-                  >
-                    {/* Contact */}
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-3">
-                        <div
-                          className={`w-9 h-9 rounded-full ${getAvatarColour(
-                            contact.firstName
-                          )} flex items-center justify-center text-white font-medium text-sm flex-shrink-0`}
-                        >
-                          {contact.firstName.charAt(0)}
-                          {contact.lastName.charAt(0)}
-                        </div>
-                        <div>
-                          <p className="font-medium text-slate-900">
-                            {contact.firstName} {contact.lastName}
-                          </p>
-                          {contact.jobTitle && (
-                            <p className="text-xs text-slate-500">
-                              {contact.jobTitle}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    </td>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {contacts.map((contact) => (
+              <div
+                key={contact.id}
+                onClick={() => router.push(`/contacts/${contact.id}`)}
+                className="group bg-white rounded-xl border border-slate-200 hover:border-indigo-200 hover:shadow-lg hover:shadow-indigo-500/5 transition-all duration-200 cursor-pointer overflow-hidden"
+              >
+                {/* Card top accent */}
+                <div className={`h-1 bg-gradient-to-r ${getGradient(contact.id)}`} />
 
-                    {/* Company */}
-                    <td className="px-6 py-4">
-                      {contact.company ? (
+                <div className="p-5">
+                  {/* Header row */}
+                  <div className="flex items-start gap-3.5 mb-4">
+                    {/* Avatar */}
+                    {contact.photoUrl ? (
+                      <img
+                        src={contact.photoUrl}
+                        alt=""
+                        className="w-11 h-11 rounded-full object-cover flex-shrink-0 ring-2 ring-white shadow-sm"
+                      />
+                    ) : (
+                      <div className={`w-11 h-11 rounded-full bg-gradient-to-br ${getGradient(contact.id)} flex items-center justify-center text-white text-sm font-semibold flex-shrink-0 shadow-sm`}>
+                        {contact.firstName[0]}{contact.lastName[0]}
+                      </div>
+                    )}
+
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-semibold text-slate-900 truncate text-[15px] group-hover:text-indigo-700 transition-colors">
+                          {contact.firstName} {contact.lastName}
+                        </h3>
+                        {contact.isDecisionMaker && (
+                          <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500 flex-shrink-0" />
+                        )}
+                        {contact.isPrimaryContact && (
+                          <UserCheck className="w-3.5 h-3.5 text-indigo-500 flex-shrink-0" />
+                        )}
+                      </div>
+                      {contact.jobTitle && (
+                        <p className="text-xs text-slate-500 truncate mt-0.5">
+                          {contact.jobTitle}
+                        </p>
+                      )}
+                    </div>
+
+                    <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-indigo-400 transition-colors flex-shrink-0 mt-1" />
+                  </div>
+
+                  {/* Info rows */}
+                  <div className="space-y-2">
+                    {contact.company && (
+                      <div className="flex items-center gap-2.5 text-xs">
+                        <Building2 className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
                             router.push(`/companies/${contact.company!.id}`);
                           }}
-                          className="text-sm text-indigo-600 hover:text-indigo-700 font-medium"
+                          className="text-indigo-600 hover:text-indigo-700 font-medium truncate"
                         >
                           {contact.company.name}
                         </button>
-                      ) : (
-                        <span className="text-sm text-slate-400">—</span>
-                      )}
-                    </td>
+                      </div>
+                    )}
 
-                    {/* Email */}
-                    <td className="px-6 py-4">
-                      <span className="text-sm text-slate-600 truncate max-w-[200px] block">
-                        {contact.email || "—"}
-                      </span>
-                    </td>
+                    {contact.email && (
+                      <div className="flex items-center gap-2.5 text-xs text-slate-500">
+                        <Mail className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                        <span className="truncate">{contact.email}</span>
+                      </div>
+                    )}
 
-                    {/* Phone */}
-                    <td className="px-6 py-4">
-                      <span className="text-sm text-slate-600">
-                        {contact.mobile || contact.directPhone || "—"}
-                      </span>
-                    </td>
+                    {(contact.mobile || contact.directPhone) && (
+                      <div className="flex items-center gap-2.5 text-xs text-slate-500">
+                        <Phone className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                        <span>{contact.mobile || contact.directPhone}</span>
+                      </div>
+                    )}
 
-                    {/* Department */}
-                    <td className="px-6 py-4">
-                      <span className="text-sm text-slate-600">
-                        {contact.department || "—"}
-                      </span>
-                    </td>
+                    {contact.department && !contact.company && (
+                      <div className="flex items-center gap-2.5 text-xs text-slate-500">
+                        <Briefcase className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                        <span>{contact.department}</span>
+                      </div>
+                    )}
+                  </div>
 
-                    {/* Primary Contact */}
-                    <td className="px-4 py-4 text-center">
-                      {contact.isPrimaryContact && (
-                        <UserCheck className="w-4 h-4 text-indigo-500 mx-auto" />
-                      )}
-                    </td>
-
-                    {/* Decision Maker */}
-                    <td className="px-4 py-4 text-center">
-                      {contact.isDecisionMaker && (
-                        <Star className="w-4 h-4 text-yellow-500 fill-yellow-500 mx-auto" />
-                      )}
-                    </td>
-
-                    {/* Created */}
-                    <td className="px-6 py-4">
-                      <span className="text-sm text-slate-500">
-                        {format(new Date(contact.createdAt), "d MMM yyyy")}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                  {/* LinkedIn indicator */}
+                  {contact.linkedIn && (
+                    <div className="mt-3 pt-3 border-t border-slate-100">
+                      <div className="flex items-center gap-1.5">
+                        <svg viewBox="0 0 24 24" className="w-3 h-3 text-[#0077B5]" fill="currentColor">
+                          <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z" />
+                        </svg>
+                        <span className="text-[10px] text-[#0077B5] font-medium">Connected</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </div>

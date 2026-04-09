@@ -22,7 +22,14 @@ import {
   Sparkles,
   Check,
   AlertTriangle,
-  ChevronDown,
+  ChevronRight,
+  Building2,
+  TrendingUp,
+  Hash,
+  MapPin,
+  Clock,
+  Copy,
+  UserCheck,
 } from "lucide-react";
 import { format } from "date-fns";
 
@@ -122,6 +129,17 @@ interface Company {
   };
 }
 
+const AVATAR_GRADIENTS = [
+  "from-indigo-500 to-purple-600",
+  "from-rose-500 to-pink-600",
+  "from-amber-500 to-orange-600",
+  "from-emerald-500 to-teal-600",
+  "from-blue-500 to-cyan-600",
+  "from-violet-500 to-fuchsia-600",
+  "from-red-500 to-rose-600",
+  "from-sky-500 to-blue-600",
+];
+
 export default function CompanyDetailPage() {
   const router = useRouter();
   const params = useParams();
@@ -132,6 +150,18 @@ export default function CompanyDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [enriching, setEnriching] = useState(false);
   const [enrichResult, setEnrichResult] = useState<{ success: boolean; message: string } | null>(null);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
+
+  const getGradient = (id: string): string => {
+    const code = id.charCodeAt(0) + (id.length > 1 ? id.charCodeAt(1) : 0);
+    return AVATAR_GRADIENTS[code % AVATAR_GRADIENTS.length];
+  };
+
+  const copyToClipboard = (text: string, field: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedField(field);
+    setTimeout(() => setCopiedField(null), 2000);
+  };
 
   useEffect(() => {
     const fetchCompany = async () => {
@@ -220,7 +250,6 @@ export default function CompanyDetailPage() {
         body: JSON.stringify({ demoCompleted: newStatus }),
       });
       if (!res.ok) throw new Error("Failed to update demo status");
-      // Update local state
       setCompany((prev) => {
         if (!prev || !prev.deals) return prev;
         return {
@@ -237,12 +266,12 @@ export default function CompanyDetailPage() {
 
   const getSizeLabel = (size?: Company["size"]): string => {
     const labels: Record<string, string> = {
-      SOLE_TRADER: "Sole Trader (1 employee)",
-      MICRO: "Micro (2-9 employees)",
-      SMALL: "Small (10-49 employees)",
-      MEDIUM: "Medium (50-249 employees)",
-      LARGE: "Large (250-999 employees)",
-      ENTERPRISE: "Enterprise (1,000+ employees)",
+      SOLE_TRADER: "Sole Trader",
+      MICRO: "Micro (2-9)",
+      SMALL: "Small (10-49)",
+      MEDIUM: "Medium (50-249)",
+      LARGE: "Large (250-999)",
+      ENTERPRISE: "Enterprise (1,000+)",
     };
     return labels[size || ""] || "—";
   };
@@ -276,49 +305,42 @@ export default function CompanyDetailPage() {
 
   const getPriorityColour = (priority?: string): string => {
     switch (priority) {
-      case "HIGH":
-        return "bg-red-100 text-red-700 border-red-200";
-      case "MEDIUM":
-        return "bg-amber-100 text-amber-700 border-amber-200";
-      case "LOW":
-        return "bg-green-100 text-green-700 border-green-200";
-      default:
-        return "bg-slate-100 text-slate-600 border-slate-200";
+      case "HIGH": return "bg-red-50 text-red-700 border-red-200";
+      case "MEDIUM": return "bg-amber-50 text-amber-700 border-amber-200";
+      case "LOW": return "bg-green-50 text-green-700 border-green-200";
+      default: return "bg-slate-50 text-slate-600 border-slate-200";
     }
   };
 
   const getDemoStatusColour = (status: string): string => {
     switch (status) {
-      case "YES":
-        return "text-green-700 bg-green-50 border-green-200";
-      case "NO":
-        return "text-red-700 bg-red-50 border-red-200";
-      case "SKIPPED":
-        return "text-amber-700 bg-amber-50 border-amber-200";
-      default:
-        return "text-slate-600 bg-slate-50 border-slate-200";
+      case "YES": return "text-green-700 bg-green-50 border-green-200";
+      case "NO": return "text-red-700 bg-red-50 border-red-200";
+      case "SKIPPED": return "text-amber-700 bg-amber-50 border-amber-200";
+      default: return "text-slate-600 bg-slate-50 border-slate-200";
     }
   };
 
-  const getDemoStatusLabel = (status: string): string => {
-    switch (status) {
-      case "YES": return "Yes";
-      case "NO": return "No";
-      case "SKIPPED": return "Skipped";
-      default: return "Not Set";
-    }
+  const getDealStageColor = (stageName: string): string => {
+    const name = stageName.toLowerCase();
+    if (name.includes("won") || name.includes("closed")) return "bg-green-100 text-green-700";
+    if (name.includes("lost")) return "bg-red-100 text-red-700";
+    if (name.includes("negotiat") || name.includes("proposal")) return "bg-purple-100 text-purple-700";
+    if (name.includes("demo") || name.includes("discovery")) return "bg-blue-100 text-blue-700";
+    if (name.includes("qualif")) return "bg-amber-100 text-amber-700";
+    return "bg-indigo-100 text-indigo-700";
   };
 
   const getActivityIcon = (type: string) => {
-    const iconMap: Record<string, React.ReactNode> = {
-      CALL: <Phone className="w-4 h-4" />,
-      EMAIL: <Mail className="w-4 h-4" />,
-      MEETING: <Calendar className="w-4 h-4" />,
-      NOTE: <MessageSquare className="w-4 h-4" />,
-      TASK: <Activity className="w-4 h-4" />,
-      FOLLOW_UP: <Calendar className="w-4 h-4" />,
+    const iconMap: Record<string, { icon: React.ReactNode; bg: string; fg: string }> = {
+      CALL: { icon: <Phone className="w-3.5 h-3.5" />, bg: "bg-green-100", fg: "text-green-600" },
+      EMAIL: { icon: <Mail className="w-3.5 h-3.5" />, bg: "bg-blue-100", fg: "text-blue-600" },
+      MEETING: { icon: <Calendar className="w-3.5 h-3.5" />, bg: "bg-purple-100", fg: "text-purple-600" },
+      NOTE: { icon: <MessageSquare className="w-3.5 h-3.5" />, bg: "bg-amber-100", fg: "text-amber-600" },
+      TASK: { icon: <Activity className="w-3.5 h-3.5" />, bg: "bg-indigo-100", fg: "text-indigo-600" },
+      FOLLOW_UP: { icon: <Calendar className="w-3.5 h-3.5" />, bg: "bg-rose-100", fg: "text-rose-600" },
     };
-    return iconMap[type] || <Activity className="w-4 h-4" />;
+    return iconMap[type] || { icon: <Activity className="w-3.5 h-3.5" />, bg: "bg-slate-100", fg: "text-slate-600" };
   };
 
   const sortedContacts = (contacts: Contact[]) => {
@@ -331,34 +353,29 @@ export default function CompanyDetailPage() {
     });
   };
 
-  const getInitials = (firstName: string, lastName: string) => {
-    return `${firstName[0]}${lastName[0]}`.toUpperCase();
-  };
-
-  const getAvatarColor = (id: string) => {
-    const colors = [
-      "bg-indigo-500",
-      "bg-purple-500",
-      "bg-pink-500",
-      "bg-red-500",
-      "bg-orange-500",
-      "bg-yellow-500",
-      "bg-green-500",
-      "bg-teal-500",
-      "bg-blue-500",
-    ];
-    const index = id.charCodeAt(0) % colors.length;
-    return colors[index];
-  };
-
   if (loading) {
     return (
       <div className="p-8">
-        <div className="h-12 bg-slate-200 rounded animate-pulse mb-6" />
-        <div className="space-y-4">
-          {[...Array(5)].map((_, i) => (
-            <div key={i} className="h-32 bg-slate-200 rounded animate-pulse" />
-          ))}
+        <div className="bg-white rounded-2xl border border-slate-200 p-8 mb-6 animate-pulse">
+          <div className="flex items-center gap-6">
+            <div className="w-16 h-16 rounded-2xl bg-slate-200" />
+            <div className="flex-1">
+              <div className="h-7 bg-slate-200 rounded w-48 mb-3" />
+              <div className="h-4 bg-slate-100 rounded w-32" />
+            </div>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 space-y-4">
+            {[...Array(3)].map((_, i) => (
+              <div key={i} className="h-40 bg-white rounded-2xl border border-slate-200 animate-pulse" />
+            ))}
+          </div>
+          <div className="space-y-4">
+            {[...Array(2)].map((_, i) => (
+              <div key={i} className="h-48 bg-white rounded-2xl border border-slate-200 animate-pulse" />
+            ))}
+          </div>
         </div>
       </div>
     );
@@ -367,32 +384,41 @@ export default function CompanyDetailPage() {
   if (error || !company) {
     return (
       <div className="p-8">
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-800">
-          {error || "Company not found"}
+        <div className="bg-red-50 border border-red-200 rounded-2xl p-6 text-red-800 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-red-100 flex items-center justify-center flex-shrink-0">
+            <AlertTriangle className="w-5 h-5 text-red-500" />
+          </div>
+          <div>
+            <p className="font-semibold">Something went wrong</p>
+            <p className="text-sm text-red-600">{error || "Company not found"}</p>
+          </div>
         </div>
       </div>
     );
   }
+
+  const totalDealValue = company.deals?.reduce((sum, d) => sum + (d.value ? parseFloat(d.value.toString()) : 0), 0) || 0;
 
   return (
     <div>
       <PageHeader title={company.name} subtitle={company.tradingName || undefined} />
 
       <div className="p-8">
+        {/* Top bar: back + enrich */}
         <div className="flex items-center justify-between mb-6">
           <button
             onClick={() => router.back()}
-            className="flex items-center gap-2 text-indigo-600 hover:text-indigo-700 font-medium"
+            className="flex items-center gap-1.5 text-sm text-slate-500 hover:text-indigo-600 transition-colors"
           >
             <ChevronLeft className="w-4 h-4" />
-            Back
+            Back to Companies
           </button>
 
           {company.website && (
             <button
               onClick={handleEnrich}
               disabled={enriching}
-              className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-xl hover:from-indigo-700 hover:to-purple-700 transition-all text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
             >
               {enriching ? (
                 <>
@@ -412,364 +438,550 @@ export default function CompanyDetailPage() {
           )}
         </div>
 
+        {/* Enrich result toast */}
         {enrichResult && (
-          <div className={`mb-6 p-3 rounded-lg text-sm flex items-center gap-2 ${enrichResult.success ? "bg-green-50 border border-green-200 text-green-700" : "bg-red-50 border border-red-200 text-red-700"}`}>
-            {enrichResult.success ? <Check className="w-4 h-4 flex-shrink-0" /> : <AlertTriangle className="w-4 h-4 flex-shrink-0" />}
+          <div className={`mb-6 p-4 rounded-xl text-sm flex items-center gap-3 ${enrichResult.success ? "bg-green-50 border border-green-200 text-green-700" : "bg-red-50 border border-red-200 text-red-700"}`}>
+            <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${enrichResult.success ? "bg-green-100" : "bg-red-100"}`}>
+              {enrichResult.success ? <Check className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
+            </div>
             {enrichResult.message}
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* ══════════ Left / Middle Column (2/3) ══════════ */}
+        {/* ═══════ Hero Card ═══════ */}
+        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden mb-6 shadow-sm">
+          <div className={`h-2 bg-gradient-to-r ${getGradient(company.id)}`} />
+
+          <div className="p-6 sm:p-8">
+            <div className="flex flex-col sm:flex-row items-start gap-5">
+              {/* Company avatar */}
+              <div className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${getGradient(company.id)} flex items-center justify-center text-white text-2xl font-bold flex-shrink-0 shadow-md`}>
+                {company.name[0]}
+              </div>
+
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-3 flex-wrap">
+                  <h1 className="text-2xl font-bold text-slate-900">{company.name}</h1>
+                  <Badge variant={getStatusVariant(company.status)}>
+                    {company.status.replace(/_/g, " ")}
+                  </Badge>
+                  {company.leadPriority && (
+                    <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold border ${getPriorityColour(company.leadPriority)}`}>
+                      {company.leadPriority} Priority
+                    </span>
+                  )}
+                </div>
+
+                {company.tradingName && company.tradingName !== company.name && (
+                  <p className="text-slate-500 text-sm mt-0.5">Trading as {company.tradingName}</p>
+                )}
+
+                {company.description && (
+                  <p className="text-slate-600 text-sm mt-2 leading-relaxed line-clamp-2">{company.description}</p>
+                )}
+
+                {/* Tags */}
+                {company.tags && company.tags.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 mt-3">
+                    {company.tags.map((ct) => (
+                      <span
+                        key={ct.id}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 bg-slate-100 text-slate-600 rounded-md text-xs font-medium"
+                      >
+                        <Tag className="w-2.5 h-2.5" />
+                        {ct.tag.name}
+                      </span>
+                    ))}
+                    {company.industry && (
+                      <span className="inline-flex items-center px-2 py-0.5 bg-indigo-50 text-indigo-700 rounded-md text-xs font-medium">
+                        {company.industry}
+                      </span>
+                    )}
+                  </div>
+                )}
+                {!company.tags?.length && company.industry && (
+                  <div className="mt-3">
+                    <span className="inline-flex items-center px-2.5 py-1 bg-indigo-50 text-indigo-700 rounded-lg text-xs font-medium">
+                      {company.industry}
+                    </span>
+                  </div>
+                )}
+
+                {/* Quick links */}
+                <div className="flex items-center gap-2 mt-4 flex-wrap">
+                  {company.website && (
+                    <a
+                      href={company.website}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 rounded-lg text-xs font-medium transition-colors"
+                    >
+                      <Globe className="w-3.5 h-3.5" />
+                      Website
+                    </a>
+                  )}
+                  {company.linkedIn && (
+                    <a
+                      href={company.linkedIn}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0077B5]/10 hover:bg-[#0077B5]/20 text-[#0077B5] rounded-lg text-xs font-medium transition-colors"
+                    >
+                      <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="currentColor">
+                        <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z" />
+                      </svg>
+                      LinkedIn
+                    </a>
+                  )}
+                  {company.mainPhone && (
+                    <a
+                      href={`tel:${company.mainPhone}`}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-green-50 hover:text-green-700 text-slate-700 rounded-lg text-xs font-medium transition-colors"
+                    >
+                      <Phone className="w-3.5 h-3.5" />
+                      Call
+                    </a>
+                  )}
+                  {company.mainEmail && (
+                    <a
+                      href={`mailto:${company.mainEmail}`}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 rounded-lg text-xs font-medium transition-colors"
+                    >
+                      <Mail className="w-3.5 h-3.5" />
+                      Email
+                    </a>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* ═══════ Stat Cards Row ═══════ */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <p className="text-xs text-slate-500 mb-1">Contacts</p>
+            <p className="text-2xl font-bold text-slate-900">{company.contacts?.length || 0}</p>
+          </div>
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <p className="text-xs text-slate-500 mb-1">Deals</p>
+            <p className="text-2xl font-bold text-slate-900">{company.deals?.length || 0}</p>
+          </div>
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <p className="text-xs text-slate-500 mb-1">Pipeline Value</p>
+            <p className="text-2xl font-bold text-indigo-600">
+              {totalDealValue > 0 ? `£${totalDealValue.toLocaleString("en-GB", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}` : "—"}
+            </p>
+          </div>
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <p className="text-xs text-slate-500 mb-1">Revenue Band</p>
+            <p className="text-lg font-bold text-slate-900">{getRevenueLabel(company.annualRevenue)}</p>
+          </div>
+        </div>
+
+        {/* ═══════ Main Grid ═══════ */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+          {/* ── Left Column (2/3) ── */}
           <div className="lg:col-span-2 space-y-6">
 
-            {/* Company Overview Card — consolidated info */}
-            <div className="bg-white rounded-lg border border-slate-200 p-8">
-              {/* Status badges row */}
-              <div className="flex items-center gap-3 mb-5 flex-wrap">
-                <Badge variant={getStatusVariant(company.status)}>
-                  {company.status.replace(/_/g, " ")}
-                </Badge>
-                {company.leadPriority && (
-                  <span className={`inline-block px-3 py-1 rounded-full text-sm font-medium border ${getPriorityColour(company.leadPriority)}`}>
-                    {company.leadPriority} Priority
-                  </span>
-                )}
-                {company.industry && (
-                  <span className="inline-block px-3 py-1 bg-indigo-50 text-indigo-700 rounded-full text-sm font-medium">
-                    {company.industry}
-                  </span>
-                )}
+            {/* Company Details Card */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="px-6 py-4 border-b border-slate-100">
+                <h2 className="text-sm font-semibold text-slate-900 uppercase tracking-wider">Company Details</h2>
               </div>
+              <div className="p-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                  {company.mainPhone && (
+                    <div className="group flex items-start gap-3">
+                      <div className="w-9 h-9 rounded-xl bg-green-50 flex items-center justify-center flex-shrink-0">
+                        <Phone className="w-4 h-4 text-green-500" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs text-slate-400 font-medium mb-0.5">Phone</p>
+                        <div className="flex items-center gap-2">
+                          <a href={`tel:${company.mainPhone}`} className="text-sm text-slate-900 hover:text-indigo-600 transition-colors">
+                            {company.mainPhone}
+                          </a>
+                          <button
+                            onClick={() => copyToClipboard(company.mainPhone!, "phone")}
+                            className="opacity-0 group-hover:opacity-100 transition-opacity"
+                          >
+                            <Copy className={`w-3.5 h-3.5 ${copiedField === "phone" ? "text-green-500" : "text-slate-400"}`} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
-              {/* Tags */}
-              {company.tags && company.tags.length > 0 && (
-                <div className="flex flex-wrap gap-2 mb-5">
-                  {company.tags.map((ct) => (
-                    <span
-                      key={ct.id}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-medium"
-                    >
-                      <Tag className="w-3 h-3" />
-                      {ct.tag.name}
-                    </span>
-                  ))}
+                  {company.mainEmail && (
+                    <div className="group flex items-start gap-3">
+                      <div className="w-9 h-9 rounded-xl bg-blue-50 flex items-center justify-center flex-shrink-0">
+                        <Mail className="w-4 h-4 text-blue-500" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs text-slate-400 font-medium mb-0.5">Email</p>
+                        <div className="flex items-center gap-2">
+                          <a href={`mailto:${company.mainEmail}`} className="text-sm text-slate-900 hover:text-indigo-600 truncate transition-colors">
+                            {company.mainEmail}
+                          </a>
+                          <button
+                            onClick={() => copyToClipboard(company.mainEmail!, "email")}
+                            className="opacity-0 group-hover:opacity-100 transition-opacity"
+                          >
+                            <Copy className={`w-3.5 h-3.5 ${copiedField === "email" ? "text-green-500" : "text-slate-400"}`} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {company.website && (
+                    <div className="flex items-start gap-3">
+                      <div className="w-9 h-9 rounded-xl bg-indigo-50 flex items-center justify-center flex-shrink-0">
+                        <Globe className="w-4 h-4 text-indigo-500" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs text-slate-400 font-medium mb-0.5">Website</p>
+                        <a href={company.website} target="_blank" rel="noopener noreferrer" className="text-sm text-indigo-600 hover:text-indigo-700 truncate flex items-center gap-1.5 transition-colors">
+                          {company.website.replace(/^https?:\/\//, "")}
+                          <ExternalLink className="w-3 h-3 flex-shrink-0" />
+                        </a>
+                      </div>
+                    </div>
+                  )}
+
+                  {company.size && (
+                    <div className="flex items-start gap-3">
+                      <div className="w-9 h-9 rounded-xl bg-violet-50 flex items-center justify-center flex-shrink-0">
+                        <Building2 className="w-4 h-4 text-violet-500" />
+                      </div>
+                      <div>
+                        <p className="text-xs text-slate-400 font-medium mb-0.5">Company Size</p>
+                        <p className="text-sm text-slate-900">{getSizeLabel(company.size)}</p>
+                      </div>
+                    </div>
+                  )}
+
+                  {company.source && (
+                    <div className="flex items-start gap-3">
+                      <div className="w-9 h-9 rounded-xl bg-amber-50 flex items-center justify-center flex-shrink-0">
+                        <TrendingUp className="w-4 h-4 text-amber-500" />
+                      </div>
+                      <div>
+                        <p className="text-xs text-slate-400 font-medium mb-0.5">Lead Source</p>
+                        <p className="text-sm text-slate-900">{company.source}</p>
+                      </div>
+                    </div>
+                  )}
+
+                  {company.owner && (
+                    <div className="flex items-start gap-3">
+                      <div className="w-9 h-9 rounded-xl bg-rose-50 flex items-center justify-center flex-shrink-0">
+                        <User className="w-4 h-4 text-rose-500" />
+                      </div>
+                      <div>
+                        <p className="text-xs text-slate-400 font-medium mb-0.5">Owner</p>
+                        <p className="text-sm text-slate-900">{company.owner.name}</p>
+                      </div>
+                    </div>
+                  )}
+
+                  {(company.addressLine1 || company.city || company.postcode) && (
+                    <div className="flex items-start gap-3">
+                      <div className="w-9 h-9 rounded-xl bg-teal-50 flex items-center justify-center flex-shrink-0">
+                        <MapPin className="w-4 h-4 text-teal-500" />
+                      </div>
+                      <div>
+                        <p className="text-xs text-slate-400 font-medium mb-0.5">Address</p>
+                        <p className="text-sm text-slate-900 leading-relaxed">
+                          {company.addressLine1 && <>{company.addressLine1}<br /></>}
+                          {company.addressLine2 && <>{company.addressLine2}<br /></>}
+                          {company.city}{company.county && `, ${company.county}`}{company.postcode && ` ${company.postcode}`}
+                          {company.country && <><br />{company.country}</>}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {company.registrationNumber && (
+                    <div className="flex items-start gap-3">
+                      <div className="w-9 h-9 rounded-xl bg-slate-50 flex items-center justify-center flex-shrink-0">
+                        <Hash className="w-4 h-4 text-slate-400" />
+                      </div>
+                      <div>
+                        <p className="text-xs text-slate-400 font-medium mb-0.5">Co. House No.</p>
+                        <p className="text-sm text-slate-900">{company.registrationNumber}</p>
+                      </div>
+                    </div>
+                  )}
+
+                  {company.vatNumber && (
+                    <div className="flex items-start gap-3">
+                      <div className="w-9 h-9 rounded-xl bg-slate-50 flex items-center justify-center flex-shrink-0">
+                        <Hash className="w-4 h-4 text-slate-400" />
+                      </div>
+                      <div>
+                        <p className="text-xs text-slate-400 font-medium mb-0.5">VAT Number</p>
+                        <p className="text-sm text-slate-900">{company.vatNumber}</p>
+                      </div>
+                    </div>
+                  )}
                 </div>
-              )}
-
-              {/* Description */}
-              {company.description && (
-                <p className="text-slate-700 mb-5">{company.description}</p>
-              )}
-
-              {/* Contact & links row */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3 mb-5">
-                {company.website && (
-                  <div className="flex items-center gap-3">
-                    <Globe className="w-4 h-4 text-slate-400 flex-shrink-0" />
-                    <a href={company.website} target="_blank" rel="noopener noreferrer"
-                      className="text-indigo-600 hover:text-indigo-700 text-sm truncate">
-                      {company.website}
-                    </a>
-                  </div>
-                )}
-                {company.linkedIn && (
-                  <div className="flex items-center gap-3">
-                    <ExternalLink className="w-4 h-4 text-slate-400 flex-shrink-0" />
-                    <a href={company.linkedIn} target="_blank" rel="noopener noreferrer"
-                      className="text-indigo-600 hover:text-indigo-700 text-sm">
-                      LinkedIn Profile
-                    </a>
-                  </div>
-                )}
-                {company.mainPhone && (
-                  <div className="flex items-center gap-3">
-                    <Phone className="w-4 h-4 text-slate-400 flex-shrink-0" />
-                    <a href={`tel:${company.mainPhone}`} className="text-slate-900 hover:text-indigo-600 text-sm">
-                      {company.mainPhone}
-                    </a>
-                  </div>
-                )}
-                {company.mainEmail && (
-                  <div className="flex items-center gap-3">
-                    <Mail className="w-4 h-4 text-slate-400 flex-shrink-0" />
-                    <a href={`mailto:${company.mainEmail}`} className="text-slate-900 hover:text-indigo-600 text-sm">
-                      {company.mainEmail}
-                    </a>
-                  </div>
-                )}
               </div>
-
-              {/* Details grid */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-5 border-t border-slate-200">
-                <div>
-                  <p className="text-xs text-slate-500 mb-0.5">Size</p>
-                  <p className="text-sm font-medium text-slate-900">{getSizeLabel(company.size)}</p>
-                </div>
-                {company.annualRevenue && (
-                  <div>
-                    <p className="text-xs text-slate-500 mb-0.5">Revenue</p>
-                    <p className="text-sm font-medium text-slate-900">{getRevenueLabel(company.annualRevenue)}</p>
-                  </div>
-                )}
-                {company.source && (
-                  <div>
-                    <p className="text-xs text-slate-500 mb-0.5">Lead Source</p>
-                    <p className="text-sm font-medium text-slate-900">{company.source}</p>
-                  </div>
-                )}
-                {company.owner && (
-                  <div>
-                    <p className="text-xs text-slate-500 mb-0.5">Owner</p>
-                    <p className="text-sm font-medium text-slate-900">{company.owner.name}</p>
-                  </div>
-                )}
-                <div>
-                  <p className="text-xs text-slate-500 mb-0.5">Created</p>
-                  <p className="text-sm font-medium text-slate-900">{format(new Date(company.createdAt), "d MMM yyyy")}</p>
-                </div>
-                {company.registrationNumber && (
-                  <div>
-                    <p className="text-xs text-slate-500 mb-0.5">Co. House No.</p>
-                    <p className="text-sm font-medium text-slate-900">{company.registrationNumber}</p>
-                  </div>
-                )}
-                {company.vatNumber && (
-                  <div>
-                    <p className="text-xs text-slate-500 mb-0.5">VAT Number</p>
-                    <p className="text-sm font-medium text-slate-900">{company.vatNumber}</p>
-                  </div>
-                )}
-              </div>
-
-              {/* Address */}
-              {(company.addressLine1 || company.city || company.postcode) && (
-                <div className="pt-5 mt-5 border-t border-slate-200">
-                  <p className="text-xs text-slate-500 mb-1">Address</p>
-                  <p className="text-sm text-slate-900">
-                    {company.addressLine1 && <>{company.addressLine1}<br /></>}
-                    {company.addressLine2 && <>{company.addressLine2}<br /></>}
-                    {company.city}{company.county && ` ${company.county}`}{company.postcode && ` ${company.postcode}`}
-                    {company.country && <><br />{company.country}</>}
-                  </p>
-                </div>
-              )}
             </div>
-
-            {/* Ecommerce Platforms */}
-            {company.ecommercePlatforms && company.ecommercePlatforms.length > 0 && (
-              <div className="bg-white rounded-lg border border-slate-200 p-6">
-                <h2 className="text-base font-semibold text-slate-900 mb-3 flex items-center gap-2">
-                  <Package className="w-4 h-4 text-slate-400" />
-                  Ecommerce Platforms
-                </h2>
-                <div className="flex flex-wrap gap-2">
-                  {company.ecommercePlatforms.map((platform) => (
-                    <span key={platform}
-                      className="inline-block px-3 py-1.5 bg-purple-50 text-purple-700 rounded-full text-sm font-medium">
-                      {platform}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
 
             {/* Shipping Profile */}
             {(company.currentCouriers?.length || company.parcelsPerWeek ||
               company.marginPerShipment || company.totalWeeklyMargin || company.competitorPricing) && (
-              <div className="bg-white rounded-lg border border-slate-200 p-6">
-                <h2 className="text-base font-semibold text-slate-900 mb-4 flex items-center gap-2">
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="px-6 py-4 border-b border-slate-100 flex items-center gap-2">
                   <Truck className="w-4 h-4 text-slate-400" />
-                  Shipping Profile
-                </h2>
-
-                {company.currentCouriers && company.currentCouriers.length > 0 && (
-                  <div className="mb-4">
-                    <p className="text-sm text-slate-600 mb-2">Current Couriers</p>
-                    <div className="flex flex-wrap gap-2">
-                      {company.currentCouriers.map((courier) => (
-                        <span key={courier}
-                          className="inline-block px-3 py-1.5 bg-blue-50 text-blue-700 rounded-full text-sm font-medium">
-                          {courier}
-                        </span>
-                      ))}
+                  <h2 className="text-sm font-semibold text-slate-900 uppercase tracking-wider">Shipping Profile</h2>
+                </div>
+                <div className="p-6">
+                  {company.currentCouriers && company.currentCouriers.length > 0 && (
+                    <div className="mb-5">
+                      <p className="text-xs text-slate-400 font-medium mb-2">Current Couriers</p>
+                      <div className="flex flex-wrap gap-2">
+                        {company.currentCouriers.map((courier) => (
+                          <span key={courier} className="inline-flex items-center px-3 py-1.5 bg-blue-50 text-blue-700 rounded-lg text-xs font-medium">
+                            {courier}
+                          </span>
+                        ))}
+                      </div>
                     </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
+                    {company.parcelsPerWeek !== undefined && company.parcelsPerWeek !== null && (
+                      <div className="bg-gradient-to-br from-slate-50 to-slate-100 rounded-xl p-4 border border-slate-200">
+                        <p className="text-xs text-slate-500 mb-1">Parcels / Week</p>
+                        <p className="text-2xl font-bold text-slate-900">
+                          {company.parcelsPerWeek.toLocaleString("en-GB")}
+                        </p>
+                      </div>
+                    )}
+                    {company.marginPerShipment !== undefined && company.marginPerShipment !== null && (
+                      <div className="bg-gradient-to-br from-slate-50 to-slate-100 rounded-xl p-4 border border-slate-200">
+                        <p className="text-xs text-slate-500 mb-1">Margin / Shipment</p>
+                        <p className="text-2xl font-bold text-slate-900">
+                          £{parseFloat(company.marginPerShipment.toString()).toFixed(2)}
+                        </p>
+                      </div>
+                    )}
+                    {company.totalWeeklyMargin !== undefined && company.totalWeeklyMargin !== null && (
+                      <div className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-xl p-4 border border-green-200">
+                        <p className="text-xs text-green-600 mb-1">Weekly Margin</p>
+                        <p className="text-2xl font-bold text-green-700">
+                          £{parseFloat(company.totalWeeklyMargin.toString()).toLocaleString("en-GB", {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })}
+                        </p>
+                      </div>
+                    )}
                   </div>
-                )}
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-                  {company.parcelsPerWeek !== undefined && company.parcelsPerWeek !== null && (
-                    <div className="bg-slate-50 rounded-lg p-4">
-                      <p className="text-sm text-slate-600 mb-1">Parcels Per Week</p>
-                      <p className="text-2xl font-bold text-slate-900">
-                        {company.parcelsPerWeek.toLocaleString("en-GB")}
-                      </p>
-                    </div>
-                  )}
-                  {company.marginPerShipment !== undefined && company.marginPerShipment !== null && (
-                    <div className="bg-slate-50 rounded-lg p-4">
-                      <p className="text-sm text-slate-600 mb-1">Margin Per Shipment</p>
-                      <p className="text-2xl font-bold text-slate-900">
-                        £{parseFloat(company.marginPerShipment.toString()).toFixed(2)}
-                      </p>
-                    </div>
-                  )}
-                  {company.totalWeeklyMargin !== undefined && company.totalWeeklyMargin !== null && (
-                    <div className="bg-slate-50 rounded-lg p-4">
-                      <p className="text-sm text-slate-600 mb-1">Total Weekly Margin</p>
-                      <p className="text-2xl font-bold text-green-600">
-                        £{parseFloat(company.totalWeeklyMargin.toString()).toLocaleString("en-GB", {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })}
-                      </p>
+                  {company.competitorPricing && (
+                    <div>
+                      <p className="text-xs text-slate-400 font-medium mb-2">Competitor Pricing</p>
+                      <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+                        <p className="text-sm text-slate-800 whitespace-pre-wrap">{company.competitorPricing}</p>
+                      </div>
                     </div>
                   )}
                 </div>
+              </div>
+            )}
 
-                {company.competitorPricing && (
-                  <div>
-                    <p className="text-sm text-slate-600 mb-2">Competitor Pricing</p>
-                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
-                      <p className="text-slate-800 whitespace-pre-wrap">{company.competitorPricing}</p>
-                    </div>
+            {/* Ecommerce Platforms */}
+            {company.ecommercePlatforms && company.ecommercePlatforms.length > 0 && (
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="px-6 py-4 border-b border-slate-100 flex items-center gap-2">
+                  <Package className="w-4 h-4 text-slate-400" />
+                  <h2 className="text-sm font-semibold text-slate-900 uppercase tracking-wider">Ecommerce Platforms</h2>
+                </div>
+                <div className="p-6">
+                  <div className="flex flex-wrap gap-2">
+                    {company.ecommercePlatforms.map((platform) => (
+                      <span key={platform} className="inline-flex items-center px-3 py-1.5 bg-purple-50 text-purple-700 rounded-lg text-xs font-medium">
+                        {platform}
+                      </span>
+                    ))}
                   </div>
-                )}
+                </div>
               </div>
             )}
 
             {/* Activity Timeline */}
-            <div className="bg-white rounded-lg border border-slate-200 p-6">
-              <h2 className="text-base font-semibold text-slate-900 mb-4">Activity</h2>
-              {company.activities && company.activities.length > 0 ? (
-                <div className="space-y-3">
-                  {company.activities.map((activity) => (
-                    <div key={activity.id}
-                      className="flex gap-3 pb-3 border-b border-slate-100 last:border-b-0 last:pb-0">
-                      <div className="flex-shrink-0 w-6 h-6 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600">
-                        {getActivityIcon(activity.type)}
-                      </div>
-                      <div className="flex-1">
-                        <p className="font-medium text-slate-900 text-sm">{activity.subject}</p>
-                        {activity.description && (
-                          <p className="text-xs text-slate-600 mt-0.5">{activity.description}</p>
-                        )}
-                        <p className="text-xs text-slate-500 mt-1">
-                          {format(new Date(activity.createdAt), "d MMM yyyy")}
-                        </p>
-                      </div>
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="px-6 py-4 border-b border-slate-100">
+                <h2 className="text-sm font-semibold text-slate-900 uppercase tracking-wider">Activity Timeline</h2>
+              </div>
+              <div className="p-6">
+                {company.activities && company.activities.length > 0 ? (
+                  <div className="relative">
+                    <div className="absolute left-[18px] top-3 bottom-3 w-px bg-slate-200" />
+                    <div className="space-y-5">
+                      {company.activities.map((activity) => {
+                        const actStyle = getActivityIcon(activity.type);
+                        return (
+                          <div key={activity.id} className="flex gap-4 relative">
+                            <div className={`w-9 h-9 rounded-xl ${actStyle.bg} flex items-center justify-center ${actStyle.fg} flex-shrink-0 z-10`}>
+                              {actStyle.icon}
+                            </div>
+                            <div className="flex-1 min-w-0 pt-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="font-medium text-slate-900 text-sm truncate">{activity.subject}</p>
+                                <span className="text-xs text-slate-400 flex-shrink-0">
+                                  {format(new Date(activity.createdAt), "d MMM yyyy")}
+                                </span>
+                              </div>
+                              {activity.description && (
+                                <p className="text-sm text-slate-500 mt-0.5 line-clamp-2">{activity.description}</p>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-slate-500 text-center py-6 text-sm">No activity recorded yet</p>
-              )}
+                  </div>
+                ) : (
+                  <div className="text-center py-10">
+                    <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center mx-auto mb-3">
+                      <Activity className="w-5 h-5 text-slate-400" />
+                    </div>
+                    <p className="text-sm text-slate-500">No activity recorded yet</p>
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Notes */}
-            <div className="bg-white rounded-lg border border-slate-200 p-6">
-              <h2 className="text-base font-semibold text-slate-900 mb-4">Notes</h2>
-              {company.notes && company.notes.length > 0 ? (
-                <div className="space-y-4">
-                  {company.notes.map((note) => (
-                    <div key={note.id}
-                      className="pb-4 border-b border-slate-100 last:border-b-0 last:pb-0">
-                      <div className="flex items-center justify-between mb-1">
-                        <p className="font-medium text-slate-900 text-sm">{note.author?.name || "Unknown"}</p>
-                        <p className="text-xs text-slate-500">{format(new Date(note.createdAt), "d MMM yyyy")}</p>
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="px-6 py-4 border-b border-slate-100">
+                <h2 className="text-sm font-semibold text-slate-900 uppercase tracking-wider">Notes</h2>
+              </div>
+              <div className="p-6">
+                {company.notes && company.notes.length > 0 ? (
+                  <div className="space-y-4">
+                    {company.notes.map((note) => (
+                      <div key={note.id} className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                        <div className="flex items-center justify-between mb-2">
+                          <p className="text-xs font-semibold text-slate-700">{note.author?.name || "Unknown"}</p>
+                          <p className="text-xs text-slate-400">{format(new Date(note.createdAt), "d MMM yyyy")}</p>
+                        </div>
+                        <p className="text-sm text-slate-700 leading-relaxed">{note.content}</p>
                       </div>
-                      <p className="text-sm text-slate-700">{note.content}</p>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-10">
+                    <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center mx-auto mb-3">
+                      <MessageSquare className="w-5 h-5 text-slate-400" />
                     </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-slate-500 text-center py-6 text-sm">No notes yet</p>
-              )}
+                    <p className="text-sm text-slate-500">No notes yet</p>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* ══════════ Right Column (1/3) — Deals & Contacts ══════════ */}
+          {/* ── Right Column (1/3) ── */}
           <div className="space-y-6">
 
             {/* Deals Panel */}
-            <div className="bg-white rounded-lg border border-slate-200 p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-lg font-semibold text-slate-900 flex items-center gap-2">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-slate-900 uppercase tracking-wider flex items-center gap-2">
                   Deals
-                  {company.deals && (
-                    <span className="inline-block px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-sm font-medium">
+                  {company.deals && company.deals.length > 0 && (
+                    <span className="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">
                       {company.deals.length}
                     </span>
                   )}
                 </h3>
                 <button
                   onClick={() => router.push(`/deals/new?companyId=${company.id}`)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium"
+                  className="flex items-center gap-1 px-2.5 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-xs font-medium"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  New Deal
+                  New
                 </button>
               </div>
-
-              {company.deals && company.deals.length > 0 ? (
-                <div className="space-y-3">
-                  {company.deals.map((deal) => (
-                    <div key={deal.id} className="p-3 rounded-lg border border-slate-100 hover:border-slate-200 transition-colors">
-                      <button
-                        onClick={() => router.push(`/deals/${deal.id}`)}
-                        className="w-full text-left"
-                      >
-                        <p className="font-medium text-slate-900 truncate text-sm mb-1.5">
-                          {deal.title}
-                        </p>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <Badge size="sm" variant="info">
-                            {deal.stage.name}
-                          </Badge>
-                          {deal.value && (
-                            <span className="text-sm font-semibold text-slate-700">
-                              £{parseFloat(deal.value.toString()).toLocaleString("en-GB", {
-                                minimumFractionDigits: 0,
-                                maximumFractionDigits: 0,
-                              })}
+              <div className="p-4">
+                {company.deals && company.deals.length > 0 ? (
+                  <div className="space-y-2.5">
+                    {company.deals.map((deal) => (
+                      <div key={deal.id} className="p-3 rounded-xl border border-slate-100 hover:border-slate-200 transition-all">
+                        <button
+                          onClick={() => router.push(`/deals/${deal.id}`)}
+                          className="group w-full text-left"
+                        >
+                          <p className="font-medium text-sm text-slate-900 truncate group-hover:text-indigo-700 transition-colors mb-2">
+                            {deal.title}
+                          </p>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium ${getDealStageColor(deal.stage.name)}`}>
+                              {deal.stage.name}
                             </span>
-                          )}
-                        </div>
-                      </button>
+                            {deal.value && (
+                              <span className="text-sm font-semibold text-slate-700">
+                                £{parseFloat(deal.value.toString()).toLocaleString("en-GB", {
+                                  minimumFractionDigits: 0,
+                                  maximumFractionDigits: 0,
+                                })}
+                              </span>
+                            )}
+                          </div>
+                        </button>
 
-                      {/* Demo Complete Dropdown */}
-                      <div className="mt-2 pt-2 border-t border-slate-100">
-                        <div className="flex items-center justify-between">
-                          <label className="text-xs text-slate-500">Demo Completed</label>
-                          <select
-                            value={deal.demoCompleted}
-                            onChange={(e) => handleDemoStatusChange(deal.id, e.target.value)}
-                            onClick={(e) => e.stopPropagation()}
-                            className={`text-xs font-medium px-2 py-1 rounded border cursor-pointer appearance-none pr-6 ${getDemoStatusColour(deal.demoCompleted)}`}
-                            style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E\")", backgroundRepeat: "no-repeat", backgroundPosition: "right 6px center" }}
-                          >
-                            <option value="NOT_SET">Not Set</option>
-                            <option value="YES">Yes</option>
-                            <option value="NO">No</option>
-                            <option value="SKIPPED">Skipped</option>
-                          </select>
+                        {/* Demo status */}
+                        <div className="mt-2.5 pt-2.5 border-t border-slate-100">
+                          <div className="flex items-center justify-between">
+                            <label className="text-xs text-slate-400">Demo</label>
+                            <select
+                              value={deal.demoCompleted}
+                              onChange={(e) => handleDemoStatusChange(deal.id, e.target.value)}
+                              onClick={(e) => e.stopPropagation()}
+                              className={`text-xs font-medium px-2 py-1 rounded-lg border cursor-pointer appearance-none pr-6 ${getDemoStatusColour(deal.demoCompleted)}`}
+                              style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E\")", backgroundRepeat: "no-repeat", backgroundPosition: "right 6px center" }}
+                            >
+                              <option value="NOT_SET">Not Set</option>
+                              <option value="YES">Yes</option>
+                              <option value="NO">No</option>
+                              <option value="SKIPPED">Skipped</option>
+                            </select>
+                          </div>
                         </div>
                       </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-8">
+                    <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center mx-auto mb-2">
+                      <TrendingUp className="w-4 h-4 text-slate-400" />
                     </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-slate-500 text-center py-6 text-sm">No deals yet</p>
-              )}
+                    <p className="text-xs text-slate-500 mb-2">No deals yet</p>
+                    <button
+                      onClick={() => router.push(`/deals/new?companyId=${company.id}`)}
+                      className="text-xs text-indigo-600 hover:text-indigo-700 font-medium"
+                    >
+                      Create first deal
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Contacts Panel */}
-            <div className="bg-white rounded-lg border border-slate-200 p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-lg font-semibold text-slate-900">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-slate-900 uppercase tracking-wider flex items-center gap-2">
                   Contacts
-                  {company.contacts && (
-                    <span className="ml-2 inline-block px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-sm font-medium">
+                  {company.contacts && company.contacts.length > 0 && (
+                    <span className="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">
                       {company.contacts.length}
                     </span>
                   )}
@@ -778,68 +990,68 @@ export default function CompanyDetailPage() {
                   onClick={() =>
                     router.push(`/contacts/new?companyId=${company.id}&companyName=${encodeURIComponent(company.name)}`)
                   }
-                  className="text-indigo-600 hover:text-indigo-700 p-1"
-                  title="Add Contact"
+                  className="flex items-center gap-1 px-2.5 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-xs font-medium"
                 >
-                  <Plus className="w-5 h-5" />
+                  <Plus className="w-3.5 h-3.5" />
+                  New
                 </button>
               </div>
-
-              {company.contacts && company.contacts.length > 0 ? (
-                <div className="space-y-2">
-                  {sortedContacts(company.contacts).map((contact) => (
-                    <button
-                      key={contact.id}
-                      onClick={() => router.push(`/contacts/${contact.id}`)}
-                      className="w-full text-left p-3 rounded-lg hover:bg-slate-50 transition-colors border border-transparent hover:border-slate-200"
-                    >
-                      <div className="flex items-start gap-3">
-                        <div className={`${getAvatarColor(contact.id)} w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-semibold flex-shrink-0 mt-0.5`}>
-                          {getInitials(contact.firstName, contact.lastName)}
+              <div className="p-4">
+                {company.contacts && company.contacts.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {sortedContacts(company.contacts).map((contact) => (
+                      <button
+                        key={contact.id}
+                        onClick={() => router.push(`/contacts/${contact.id}`)}
+                        className="group w-full text-left flex items-center gap-3 p-2.5 rounded-xl hover:bg-slate-50 transition-all"
+                      >
+                        <div className={`w-8 h-8 rounded-lg bg-gradient-to-br ${getGradient(contact.id)} flex items-center justify-center text-white text-xs font-semibold flex-shrink-0`}>
+                          {contact.firstName[0]}{contact.lastName[0]}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <p className="font-medium text-slate-900 truncate text-sm">
+                          <div className="flex items-center gap-1.5">
+                            <p className="text-sm font-medium text-slate-900 truncate group-hover:text-indigo-700 transition-colors">
                               {contact.firstName} {contact.lastName}
                             </p>
                             {contact.isPrimaryContact && (
-                              <span title="Primary Contact">
-                                <User className="w-3.5 h-3.5 text-indigo-500 flex-shrink-0" />
-                              </span>
+                              <UserCheck className="w-3 h-3 text-indigo-500 flex-shrink-0" />
                             )}
                             {contact.isDecisionMaker && (
-                              <span title="Decision Maker">
-                                <Star className="w-3.5 h-3.5 text-yellow-500 flex-shrink-0 fill-yellow-500" />
-                              </span>
+                              <Star className="w-3 h-3 text-amber-500 fill-amber-500 flex-shrink-0" />
                             )}
                           </div>
                           {contact.jobTitle && (
                             <p className="text-xs text-slate-500 truncate">{contact.jobTitle}</p>
                           )}
-                          {contact.email && (
-                            <p className="text-xs text-slate-500 truncate">{contact.email}</p>
-                          )}
-                          {contact.mobile && (
-                            <p className="text-xs text-slate-500">{contact.mobile}</p>
-                          )}
                         </div>
-                      </div>
+                        <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-indigo-400 transition-colors flex-shrink-0" />
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-8">
+                    <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center mx-auto mb-2">
+                      <User className="w-4 h-4 text-slate-400" />
+                    </div>
+                    <p className="text-xs text-slate-500 mb-2">No contacts yet</p>
+                    <button
+                      onClick={() =>
+                        router.push(`/contacts/new?companyId=${company.id}&companyName=${encodeURIComponent(company.name)}`)
+                      }
+                      className="text-xs text-indigo-600 hover:text-indigo-700 font-medium"
+                    >
+                      Add first contact
                     </button>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-center py-6">
-                  <p className="text-slate-500 mb-3 text-sm">No contacts yet</p>
-                  <button
-                    onClick={() =>
-                      router.push(`/contacts/new?companyId=${company.id}&companyName=${encodeURIComponent(company.name)}`)
-                    }
-                    className="text-indigo-600 hover:text-indigo-700 text-sm font-medium"
-                  >
-                    Add your first contact
-                  </button>
-                </div>
-              )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Metadata */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+              <p className="text-xs text-slate-400">
+                Created {format(new Date(company.createdAt), "d MMM yyyy")}
+              </p>
             </div>
           </div>
         </div>
