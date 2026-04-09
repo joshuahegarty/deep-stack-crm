@@ -2,7 +2,7 @@ import { PrismaClient } from "@/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 
 const connectionString =
-  process.env.DATABASE_URL_DIRECT || "postgresql://postgres:postgres@localhost:5432/deep_crm?schema=public";
+  process.env.DATABASE_URL_DIRECT || process.env.DATABASE_URL || "postgresql://postgres:postgres@localhost:5432/deep_crm?schema=public";
 
 const globalForPrisma = globalThis as unknown as { prisma: InstanceType<typeof PrismaClient> };
 
