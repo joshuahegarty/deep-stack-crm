@@ -9,6 +9,7 @@ import {
   Building2,
   TrendingUp,
   CheckSquare,
+  BarChart3,
   Settings,
   LogOut,
 } from "lucide-react";
@@ -44,6 +45,11 @@ const navItems: NavItem[] = [
     href: "/activities",
     label: "Activities",
     icon: <CheckSquare className="w-5 h-5" />,
+  },
+  {
+    href: "/reports",
+    label: "Reports",
+    icon: <BarChart3 className="w-5 h-5" />,
   },
   {
     href: "/settings",
@@ -86,6 +92,7 @@ export default function Sidebar() {
   // Only show Settings for ADMIN and MANAGER roles
   const filteredNavItems = navItems.filter((item) => {
     if (item.href === "/settings" && user?.role === "MEMBER") return false;
+    if (item.href === "/reports" && user?.role === "MEMBER") return false;
     return true;
   });
 
