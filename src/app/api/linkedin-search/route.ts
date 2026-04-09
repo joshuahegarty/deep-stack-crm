@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 
 /**
- * LinkedIn profile search via Google.
+ * LinkedIn profile search via DuckDuckGo.
  *
  * Accepts: ?name=John+Doe&company=Acme+Corp&jobTitle=Head+of+Sales
- * Returns: Array of { name, title, url, snippet } candidates.
+ * Returns: Array of { name, title, url, snippet, confidence } candidates.
  *
- * Uses Google's public search (site:linkedin.com/in/) and parses the
- * HTML result page.  No API key needed, but heavy use will hit
- * Google's rate-limit / CAPTCHA.  Good enough for occasional CRM lookups.
+ * Uses DuckDuckGo's HTML search (site:linkedin.com/in/) which works
+ * reliably from cloud servers — unlike Google which blocks/CAPTCHAs
+ * requests from cloud provider IPs.
  */
 
 interface LinkedInResult {
@@ -32,16 +32,20 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  // Build a Google search query scoped to LinkedIn profiles
+  // Build a DuckDuckGo search query scoped to LinkedIn profiles
   const parts = [`site:linkedin.com/in/`, `"${name}"`];
   if (company) parts.push(`"${company}"`);
   if (jobTitle) parts.push(jobTitle);
 
   const query = parts.join(" ");
-  const googleUrl = `https://www.google.com/search?q=${encodeURIComponent(query)}&num=8&hl=en`;
+  const ddgUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
+
+  const linkedInSearchUrl = `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(
+    [name, company, jobTitle].filter(Boolean).join(" ")
+  )}`;
 
   try {
-    const res = await fetch(googleUrl, {
+    const res = await fetch(ddgUrl, {
       headers: {
         "User-Agent":
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -51,60 +55,71 @@ export async function GET(request: NextRequest) {
     });
 
     if (!res.ok) {
-      // Fallback: return a constructed LinkedIn search URL instead
       return NextResponse.json({
         results: [],
-        searchUrl: `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(
-          [name, company, jobTitle].filter(Boolean).join(" ")
-        )}`,
+        searchUrl: linkedInSearchUrl,
         fallback: true,
       });
     }
 
     const html = await res.text();
-
-    // Parse Google results — look for LinkedIn profile URLs and snippets
     const results: LinkedInResult[] = [];
 
-    // Match result blocks: <a href="/url?q=https://uk.linkedin.com/in/..."
-    // Google wraps results in <div class="g"> blocks with <a> and <h3> tags
-    const linkPattern =
-      /href="\/url\?q=(https?:\/\/(?:\w+\.)?linkedin\.com\/in\/[^&"]+)/g;
-    const allLinks: string[] = [];
-    let linkMatch;
-    while ((linkMatch = linkPattern.exec(html)) !== null) {
-      const url = decodeURIComponent(linkMatch[1]).split("&")[0];
-      if (!allLinks.includes(url)) allLinks.push(url);
+    // DuckDuckGo HTML results have this structure:
+    // <a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fuk.linkedin.com%2Fin%2F...">Title</a>
+    // <a class="result__snippet" href="...">Snippet text</a>
+    //
+    // Extract URL from the uddg parameter, title from the link text, snippet from result__snippet
+
+    // Find all result blocks containing LinkedIn profile URLs
+    const resultPattern =
+      /class="result__a"[^>]*href="[^"]*uddg=(https?%3A%2F%2F(?:[a-z]+\.)?linkedin\.com%2Fin%2F[^&"]+)[^"]*"[^>]*>(.*?)<\/a>/gi;
+    const snippetPattern =
+      /class="result__snippet"[^>]*>(.*?)<\/a>/gi;
+
+    // Collect all results and snippets
+    const rawResults: Array<{ url: string; rawTitle: string }> = [];
+    let match;
+
+    while ((match = resultPattern.exec(html)) !== null) {
+      const encodedUrl = decodeURIComponent(match[1]);
+      const rawTitle = match[2].replace(/<[^>]*>/g, "").trim();
+      rawResults.push({ url: encodedUrl, rawTitle });
     }
 
-    // Also try direct href patterns (sometimes Google uses these)
-    const directPattern =
-      /href="(https?:\/\/(?:\w+\.)?linkedin\.com\/in\/[^"?]+)/g;
-    while ((linkMatch = directPattern.exec(html)) !== null) {
-      const url = linkMatch[1];
-      if (!allLinks.includes(url)) allLinks.push(url);
+    // Also try a broader URL extraction as backup
+    if (rawResults.length === 0) {
+      const urlPattern =
+        /uddg=(https?%3A%2F%2F(?:[a-z]+\.)?linkedin\.com%2Fin%2F[^&"]+)/gi;
+      while ((match = urlPattern.exec(html)) !== null) {
+        const encodedUrl = decodeURIComponent(match[1]);
+        if (!rawResults.find((r) => r.url === encodedUrl)) {
+          rawResults.push({ url: encodedUrl, rawTitle: "" });
+        }
+      }
     }
 
-    // Extract titles and snippets from the HTML near each link
-    // Google result blocks typically have: <h3>Name - Title - Company | LinkedIn</h3>
-    // and a snippet in a nearby <span> or <div>
-    for (const url of allLinks.slice(0, 6)) {
-      // Find the surrounding context for this URL
-      const urlIndex = html.indexOf(url);
-      if (urlIndex === -1) continue;
+    // Extract all snippets in order
+    const snippets: string[] = [];
+    while ((match = snippetPattern.exec(html)) !== null) {
+      const text = match[1]
+        .replace(/<[^>]*>/g, "")
+        .replace(/&amp;/g, "&")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/&#x27;/g, "'")
+        .replace(/&#39;/g, "'")
+        .replace(/&quot;/g, '"')
+        .trim();
+      snippets.push(text);
+    }
 
-      // Grab a chunk of HTML around the URL to extract info
-      const start = Math.max(0, urlIndex - 500);
-      const end = Math.min(html.length, urlIndex + 1000);
-      const chunk = html.slice(start, end);
+    // Process each result
+    for (let i = 0; i < Math.min(rawResults.length, 6); i++) {
+      const { url, rawTitle } = rawResults[i];
+      const snippet = snippets[i] || "";
 
-      // Extract the <h3> title (usually "Name - Title - Company | LinkedIn")
-      const h3Match = chunk.match(/<h3[^>]*>(.*?)<\/h3>/);
-      const rawTitle = h3Match
-        ? h3Match[1].replace(/<[^>]+>/g, "").trim()
-        : "";
-
-      // Parse the title: "John Doe - Head of Sales - Acme Corp | LinkedIn"
+      // Parse the title: "Callum Houston - The Despatch Company | LinkedIn"
       const titleClean = rawTitle
         .replace(/\s*[\|·–—]\s*LinkedIn.*$/i, "")
         .trim();
@@ -112,22 +127,7 @@ export async function GET(request: NextRequest) {
       const personName = titleParts[0] || "";
       const personTitle = titleParts.slice(1).join(" - ");
 
-      // Extract snippet text
-      const snippetMatch = chunk.match(
-        /<(?:span|div)[^>]*class="[^"]*(?:st|VwiC3b|IsZvec)[^"]*"[^>]*>(.*?)<\/(?:span|div)>/
-      );
-      const snippet = snippetMatch
-        ? snippetMatch[1]
-            .replace(/<[^>]+>/g, "")
-            .replace(/&amp;/g, "&")
-            .replace(/&lt;/g, "<")
-            .replace(/&gt;/g, ">")
-            .replace(/&#39;/g, "'")
-            .replace(/&quot;/g, '"')
-            .trim()
-        : "";
-
-      // Calculate confidence based on how well the result matches
+      // Calculate confidence
       const nameLower = name.toLowerCase();
       const resultNameLower = personName.toLowerCase();
       const nameMatch =
@@ -136,21 +136,22 @@ export async function GET(request: NextRequest) {
       const companyMatch = company
         ? (personTitle + " " + snippet)
             .toLowerCase()
-            .includes(company.toLowerCase())
+            .includes(company.toLowerCase().replace(/\s*ltd\.?$/, "").replace(/\s*limited$/, "").trim())
         : false;
 
-      const confidence: "high" | "medium" | "low" = nameMatch && companyMatch
-        ? "high"
-        : nameMatch || companyMatch
-          ? "medium"
-          : "low";
+      const confidence: "high" | "medium" | "low" =
+        nameMatch && companyMatch
+          ? "high"
+          : nameMatch || companyMatch
+            ? "medium"
+            : "low";
 
-      if (personName) {
+      if (personName || url) {
         results.push({
-          name: personName,
+          name: personName || "LinkedIn Member",
           title: personTitle || "LinkedIn Member",
-          url,
-          snippet: snippet.slice(0, 200),
+          url: url.startsWith("http") ? url : `https://${url}`,
+          snippet: snippet.slice(0, 250),
           confidence,
         });
       }
@@ -162,19 +163,14 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       results,
-      searchUrl: `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(
-        [name, company, jobTitle].filter(Boolean).join(" ")
-      )}`,
+      searchUrl: linkedInSearchUrl,
       fallback: false,
     });
   } catch (error) {
     console.error("LinkedIn search error:", error);
-    // Return fallback with LinkedIn search URL
     return NextResponse.json({
       results: [],
-      searchUrl: `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(
-        [name, company, jobTitle].filter(Boolean).join(" ")
-      )}`,
+      searchUrl: linkedInSearchUrl,
       fallback: true,
     });
   }
