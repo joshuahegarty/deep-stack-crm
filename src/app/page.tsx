@@ -792,6 +792,7 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>("sales");
+  const [urgentExpanded, setUrgentExpanded] = useState(true);
 
   useEffect(() => {
     fetch("/api/dashboard")
@@ -837,7 +838,6 @@ export default function Dashboard() {
   const overdueCount = (data.overdueTasks || []).length;
   const todayCount = (data.todayTasks || []).length;
   const urgentTotal = overdueCount + todayCount;
-  const [urgentExpanded, setUrgentExpanded] = useState(urgentTotal > 0);
 
   return (
     <div>
