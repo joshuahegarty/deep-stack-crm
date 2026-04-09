@@ -833,9 +833,9 @@ export default function Dashboard() {
   // Count stuck deals for badge
   const totalStuck = data.stuckDeals.reduce((s, g) => s + g.stuckCount, 0);
 
-  // Urgent task counts
-  const overdueCount = data.overdueTasks.length;
-  const todayCount = data.todayTasks.length;
+  // Urgent task counts — guard against undefined if API hasn't been redeployed yet
+  const overdueCount = (data.overdueTasks || []).length;
+  const todayCount = (data.todayTasks || []).length;
   const urgentTotal = overdueCount + todayCount;
   const [urgentExpanded, setUrgentExpanded] = useState(urgentTotal > 0);
 
@@ -927,7 +927,7 @@ export default function Dashboard() {
                 <div className={`h-px ${overdueCount > 0 ? "bg-red-200" : "bg-amber-200"} mb-3`} />
 
                 {/* Overdue tasks */}
-                {data.overdueTasks.map((task) => {
+                {(data.overdueTasks || []).map((task) => {
                   const companyId = task.company?.id || task.deal?.companyId;
                   const companyName = task.company?.name || undefined;
                   const daysOverdue = Math.max(1, Math.floor((Date.now() - new Date(task.dueDate).getTime()) / 86400000));
@@ -963,7 +963,7 @@ export default function Dashboard() {
                 })}
 
                 {/* Today tasks */}
-                {data.todayTasks.map((task) => {
+                {(data.todayTasks || []).map((task) => {
                   const companyId = task.company?.id || task.deal?.companyId;
                   const companyName = task.company?.name || undefined;
                   const dueTime = format(new Date(task.dueDate), "HH:mm");
