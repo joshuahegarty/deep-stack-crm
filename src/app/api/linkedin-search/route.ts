@@ -165,6 +165,14 @@ export async function GET(request: NextRequest) {
       results,
       searchUrl: linkedInSearchUrl,
       fallback: false,
+      debug: {
+        htmlLength: html.length,
+        hasLinkedIn: html.includes("linkedin.com/in/"),
+        hasResultA: html.includes('class="result__a"'),
+        hasUddg: html.includes("uddg="),
+        statusCode: res.status,
+        sample: html.slice(0, 500),
+      },
     });
   } catch (error) {
     console.error("LinkedIn search error:", error);
