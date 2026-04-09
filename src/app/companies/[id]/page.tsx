@@ -34,6 +34,9 @@ import {
   Edit3,
   Save,
   Trash2,
+  CheckCircle,
+  CalendarClock,
+  RotateCcw,
 } from "lucide-react";
 import { format } from "date-fns";
 
@@ -66,6 +69,7 @@ interface ActivityItem {
   subject: string;
   description?: string;
   dueDate?: string;
+  completedAt?: string;
   createdAt: string;
 }
 
@@ -187,6 +191,11 @@ export default function CompanyDetailPage() {
   const [editingNoteContent, setEditingNoteContent] = useState("");
   const [noteEditSaving, setNoteEditSaving] = useState(false);
 
+  // Activity reschedule state
+  const [reschedulingActivityId, setReschedulingActivityId] = useState<string | null>(null);
+  const [rescheduleDate, setRescheduleDate] = useState("");
+  const [rescheduleTime, setRescheduleTime] = useState("");
+
   // Current user
   const [currentUserId, setCurrentUserId] = useState<string>("");
 
@@ -260,6 +269,70 @@ export default function CompanyDetailPage() {
       console.error("Error creating activity:", err);
     } finally {
       setActivitySaving(false);
+    }
+  };
+
+  const handleCompleteActivity = async (activityId: string) => {
+    try {
+      const res = await fetch(`/api/activities/${activityId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ completedAt: new Date().toISOString() }),
+      });
+      if (!res.ok) throw new Error("Failed to complete activity");
+      const updated = await res.json();
+      setCompany((prev) =>
+        prev
+          ? { ...prev, activities: (prev.activities || []).map((a) => (a.id === activityId ? updated : a)) }
+          : prev
+      );
+    } catch (err) {
+      console.error("Error completing activity:", err);
+    }
+  };
+
+  const handleUncompleteActivity = async (activityId: string) => {
+    try {
+      const res = await fetch(`/api/activities/${activityId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ completedAt: null }),
+      });
+      if (!res.ok) throw new Error("Failed to uncomplete activity");
+      const updated = await res.json();
+      setCompany((prev) =>
+        prev
+          ? { ...prev, activities: (prev.activities || []).map((a) => (a.id === activityId ? updated : a)) }
+          : prev
+      );
+    } catch (err) {
+      console.error("Error uncompleting activity:", err);
+    }
+  };
+
+  const handleRescheduleActivity = async (activityId: string) => {
+    if (!rescheduleDate) return;
+    try {
+      const dateTimeStr = rescheduleTime
+        ? `${rescheduleDate}T${rescheduleTime}:00`
+        : `${rescheduleDate}T09:00:00`;
+      const res = await fetch(`/api/activities/${activityId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dueDate: new Date(dateTimeStr).toISOString() }),
+      });
+      if (!res.ok) throw new Error("Failed to reschedule activity");
+      const updated = await res.json();
+      setCompany((prev) =>
+        prev
+          ? { ...prev, activities: (prev.activities || []).map((a) => (a.id === activityId ? updated : a)) }
+          : prev
+      );
+      setReschedulingActivityId(null);
+      setRescheduleDate("");
+      setRescheduleTime("");
+    } catch (err) {
+      console.error("Error rescheduling activity:", err);
     }
   };
 
@@ -998,20 +1071,123 @@ export default function CompanyDetailPage() {
                     <div className="space-y-5">
                       {company.activities.map((activity) => {
                         const actStyle = getActivityIcon(activity.type);
+                        const isCompleted = !!activity.completedAt;
+                        const isRescheduling = reschedulingActivityId === activity.id;
+
                         return (
-                          <div key={activity.id} className="flex gap-4 relative">
-                            <div className={`w-9 h-9 rounded-xl ${actStyle.bg} flex items-center justify-center ${actStyle.fg} flex-shrink-0 z-10`}>
-                              {actStyle.icon}
-                            </div>
+                          <div key={activity.id} className={`flex gap-4 relative group ${isCompleted ? "opacity-60" : ""}`}>
+                            {/* Icon / complete toggle */}
+                            <button
+                              onClick={() => isCompleted ? handleUncompleteActivity(activity.id) : handleCompleteActivity(activity.id)}
+                              title={isCompleted ? "Mark as incomplete" : "Mark as complete"}
+                              className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 z-10 transition-colors ${
+                                isCompleted
+                                  ? "bg-green-100 text-green-600 hover:bg-green-200"
+                                  : `${actStyle.bg} ${actStyle.fg} hover:bg-green-100 hover:text-green-600`
+                              }`}
+                            >
+                              {isCompleted ? <CheckCircle className="w-4 h-4" /> : actStyle.icon}
+                            </button>
+
                             <div className="flex-1 min-w-0 pt-1">
                               <div className="flex items-center justify-between gap-2">
-                                <p className="font-medium text-slate-900 text-sm truncate">{activity.subject}</p>
-                                <span className="text-xs text-slate-400 flex-shrink-0">
-                                  {format(new Date(activity.createdAt), "d MMM yyyy")}
-                                </span>
+                                <p className={`font-medium text-sm truncate ${isCompleted ? "line-through text-slate-500" : "text-slate-900"}`}>
+                                  {activity.subject}
+                                </p>
+                                <div className="flex items-center gap-2 flex-shrink-0">
+                                  {activity.dueDate && (
+                                    <span className={`text-xs px-1.5 py-0.5 rounded ${
+                                      isCompleted
+                                        ? "bg-green-50 text-green-600"
+                                        : new Date(activity.dueDate) < new Date()
+                                          ? "bg-red-50 text-red-600"
+                                          : "bg-blue-50 text-blue-600"
+                                    }`}>
+                                      Due {format(new Date(activity.dueDate), "d MMM")}
+                                      {!isCompleted && new Date(activity.dueDate) < new Date() && " (overdue)"}
+                                    </span>
+                                  )}
+                                  <span className="text-xs text-slate-400">
+                                    {format(new Date(activity.createdAt), "d MMM yyyy")}
+                                  </span>
+                                </div>
                               </div>
+
                               {activity.description && (
                                 <p className="text-sm text-slate-500 mt-0.5 line-clamp-2">{activity.description}</p>
+                              )}
+
+                              {isCompleted && activity.completedAt && (
+                                <p className="text-xs text-green-600 mt-1">
+                                  Completed {format(new Date(activity.completedAt), "d MMM yyyy 'at' HH:mm")}
+                                </p>
+                              )}
+
+                              {/* Action buttons — show on hover */}
+                              {!isRescheduling && (
+                                <div className="flex items-center gap-2 mt-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                  {!isCompleted && (
+                                    <button
+                                      onClick={() => handleCompleteActivity(activity.id)}
+                                      className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium bg-green-50 text-green-700 hover:bg-green-100 transition-colors"
+                                    >
+                                      <CheckCircle className="w-3 h-3" />
+                                      Complete
+                                    </button>
+                                  )}
+                                  {isCompleted && (
+                                    <button
+                                      onClick={() => handleUncompleteActivity(activity.id)}
+                                      className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors"
+                                    >
+                                      <RotateCcw className="w-3 h-3" />
+                                      Reopen
+                                    </button>
+                                  )}
+                                  <button
+                                    onClick={() => {
+                                      setReschedulingActivityId(activity.id);
+                                      setRescheduleDate(activity.dueDate ? format(new Date(activity.dueDate), "yyyy-MM-dd") : "");
+                                      setRescheduleTime(activity.dueDate ? format(new Date(activity.dueDate), "HH:mm") : "");
+                                    }}
+                                    className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors"
+                                  >
+                                    <CalendarClock className="w-3 h-3" />
+                                    Reschedule
+                                  </button>
+                                </div>
+                              )}
+
+                              {/* Reschedule inline form */}
+                              {isRescheduling && (
+                                <div className="mt-2 flex items-center gap-2 flex-wrap">
+                                  <input
+                                    type="date"
+                                    value={rescheduleDate}
+                                    onChange={(e) => setRescheduleDate(e.target.value)}
+                                    className="px-2 py-1 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400"
+                                  />
+                                  <input
+                                    type="time"
+                                    value={rescheduleTime}
+                                    onChange={(e) => setRescheduleTime(e.target.value)}
+                                    className="px-2 py-1 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400"
+                                  />
+                                  <button
+                                    onClick={() => handleRescheduleActivity(activity.id)}
+                                    disabled={!rescheduleDate}
+                                    className="flex items-center gap-1 px-2.5 py-1 bg-indigo-600 text-white rounded-lg text-xs font-medium hover:bg-indigo-700 disabled:opacity-50 transition-colors"
+                                  >
+                                    <Check className="w-3 h-3" />
+                                    Save
+                                  </button>
+                                  <button
+                                    onClick={() => { setReschedulingActivityId(null); setRescheduleDate(""); setRescheduleTime(""); }}
+                                    className="px-2 py-1 text-xs text-slate-500 hover:text-slate-700 transition-colors"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
                               )}
                             </div>
                           </div>
