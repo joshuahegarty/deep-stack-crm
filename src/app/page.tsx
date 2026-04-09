@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
+import Link from "next/link";
 import PageHeader from "@/components/page-header";
 import {
   Target, PoundSterling, TrendingUp, Trophy, BarChart3,
   ShieldCheck, CheckCircle, AlertTriangle, XCircle,
   Activity, ChevronRight, Clock, ArrowRight, Megaphone,
-  AlertOctagon, User
+  AlertOctagon, User, Bell, AlertCircle, Building2 as Building2Icon
 } from "lucide-react";
 import { formatDistanceToNow, format } from "date-fns";
 
@@ -114,6 +115,29 @@ interface DashboardData {
     dueDate: string;
     completedAt: string | null;
     owner: { name: string };
+    company?: { id: string; name: string } | null;
+    deal?: { id: string; title: string; companyId: string | null } | null;
+    contact?: { firstName: string; lastName: string } | null;
+  }>;
+  overdueTasks: Array<{
+    id: string;
+    type: string;
+    subject: string;
+    dueDate: string;
+    owner: { name: string };
+    company?: { id: string; name: string } | null;
+    deal?: { id: string; title: string; companyId: string | null } | null;
+    contact?: { firstName: string; lastName: string } | null;
+  }>;
+  todayTasks: Array<{
+    id: string;
+    type: string;
+    subject: string;
+    dueDate: string;
+    owner: { name: string };
+    company?: { id: string; name: string } | null;
+    deal?: { id: string; title: string; companyId: string | null } | null;
+    contact?: { firstName: string; lastName: string } | null;
   }>;
 }
 
@@ -406,15 +430,35 @@ function SalesTab({ data }: { data: DashboardData }) {
         <div className="bg-white rounded-xl border border-slate-200 p-6">
           <h2 className="text-base font-semibold text-slate-900 mb-4">Upcoming Tasks</h2>
           <div className="space-y-3">
-            {data.upcomingActivities.length > 0 ? data.upcomingActivities.slice(0, 5).map((a) => (
-              <div key={a.id} className="flex items-center gap-3 pb-3 border-b border-slate-100 last:border-b-0">
-                <ChevronRight className="w-4 h-4 text-amber-500 flex-shrink-0" />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-slate-900 truncate">{a.subject}</p>
-                  <p className="text-xs text-slate-500">{formatDistanceToNow(new Date(a.dueDate), { addSuffix: true })}</p>
+            {data.upcomingActivities.length > 0 ? data.upcomingActivities.slice(0, 5).map((a) => {
+              const companyId = a.company?.id || a.deal?.companyId;
+              const companyName = a.company?.name || undefined;
+              return (
+                <div key={a.id} className="flex items-center gap-3 pb-3 border-b border-slate-100 last:border-b-0">
+                  <ChevronRight className="w-4 h-4 text-amber-500 flex-shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-slate-900 truncate">{a.subject}</p>
+                    <div className="flex items-center gap-2">
+                      {companyId && companyName ? (
+                        <Link
+                          href={`/companies/${companyId}`}
+                          className="text-xs text-indigo-600 hover:text-indigo-800 font-medium hover:underline"
+                        >
+                          {companyName}
+                        </Link>
+                      ) : a.contact ? (
+                        <span className="text-xs text-slate-500">
+                          {a.contact.firstName} {a.contact.lastName}
+                        </span>
+                      ) : null}
+                      <span className="text-xs text-slate-400">
+                        {formatDistanceToNow(new Date(a.dueDate), { addSuffix: true })}
+                      </span>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            )) : <p className="text-sm text-slate-500 text-center py-4">No upcoming tasks</p>}
+              );
+            }) : <p className="text-sm text-slate-500 text-center py-4">No upcoming tasks</p>}
           </div>
         </div>
         <div className="bg-white rounded-xl border border-slate-200 p-6">
@@ -789,6 +833,12 @@ export default function Dashboard() {
   // Count stuck deals for badge
   const totalStuck = data.stuckDeals.reduce((s, g) => s + g.stuckCount, 0);
 
+  // Urgent task counts
+  const overdueCount = data.overdueTasks.length;
+  const todayCount = data.todayTasks.length;
+  const urgentTotal = overdueCount + todayCount;
+  const [urgentExpanded, setUrgentExpanded] = useState(urgentTotal > 0);
+
   return (
     <div>
       <PageHeader
@@ -817,6 +867,141 @@ export default function Dashboard() {
           </div>
         }
       />
+
+      {/* ─── URGENT TASKS BANNER ─────────────────────────────────────────── */}
+      {urgentTotal > 0 && (
+        <div className="mx-6 mt-4 max-w-[1400px] xl:mx-auto">
+          <div
+            className={`rounded-xl border-2 overflow-hidden transition-all ${
+              overdueCount > 0
+                ? "border-red-300 bg-gradient-to-r from-red-50 to-red-100"
+                : "border-amber-300 bg-gradient-to-r from-amber-50 to-amber-100"
+            }`}
+          >
+            {/* Banner header — always visible */}
+            <button
+              onClick={() => setUrgentExpanded(!urgentExpanded)}
+              className="w-full flex items-center gap-4 px-5 py-4"
+            >
+              <div className={`flex-shrink-0 p-2.5 rounded-full ${
+                overdueCount > 0
+                  ? "bg-red-500 animate-pulse"
+                  : "bg-amber-500"
+              }`}>
+                <Bell className="w-5 h-5 text-white" />
+              </div>
+              <div className="flex-1 text-left">
+                <p className={`text-base font-bold ${
+                  overdueCount > 0 ? "text-red-900" : "text-amber-900"
+                }`}>
+                  {overdueCount > 0 && (
+                    <span className="text-red-600">{overdueCount} overdue{todayCount > 0 ? " · " : ""}</span>
+                  )}
+                  {todayCount > 0 && (
+                    <span className={overdueCount > 0 ? "text-amber-700" : "text-amber-800"}>
+                      {todayCount} due today
+                    </span>
+                  )}
+                </p>
+                <p className={`text-sm mt-0.5 ${
+                  overdueCount > 0 ? "text-red-700" : "text-amber-700"
+                }`}>
+                  {overdueCount > 0
+                    ? "You have overdue tasks that need attention now"
+                    : "Tasks to complete before end of day"}
+                </p>
+              </div>
+              <div className={`text-3xl font-black ${
+                overdueCount > 0 ? "text-red-500" : "text-amber-500"
+              }`}>
+                {urgentTotal}
+              </div>
+              <ChevronRight className={`w-5 h-5 transition-transform ${
+                urgentExpanded ? "rotate-90" : ""
+              } ${overdueCount > 0 ? "text-red-400" : "text-amber-400"}`} />
+            </button>
+
+            {/* Expanded task list */}
+            {urgentExpanded && (
+              <div className="px-5 pb-4 space-y-1.5">
+                <div className={`h-px ${overdueCount > 0 ? "bg-red-200" : "bg-amber-200"} mb-3`} />
+
+                {/* Overdue tasks */}
+                {data.overdueTasks.map((task) => {
+                  const companyId = task.company?.id || task.deal?.companyId;
+                  const companyName = task.company?.name || undefined;
+                  const daysOverdue = Math.max(1, Math.floor((Date.now() - new Date(task.dueDate).getTime()) / 86400000));
+
+                  return (
+                    <div key={task.id} className="flex items-center gap-3 bg-white/70 rounded-lg px-4 py-2.5 border border-red-200">
+                      <AlertCircle className="w-4 h-4 text-red-500 flex-shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold text-slate-900 truncate">{task.subject}</p>
+                        <div className="flex items-center gap-2 mt-0.5">
+                          {companyId && companyName && (
+                            <Link
+                              href={`/companies/${companyId}`}
+                              className="text-xs text-indigo-600 hover:text-indigo-800 font-medium hover:underline flex items-center gap-1"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <Building2Icon className="w-3 h-3" />
+                              {companyName}
+                            </Link>
+                          )}
+                          {task.contact && (
+                            <span className="text-xs text-slate-500">
+                              {task.contact.firstName} {task.contact.lastName}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <span className="text-xs font-bold text-red-600 bg-red-100 px-2 py-1 rounded-full flex-shrink-0">
+                        {daysOverdue}d overdue
+                      </span>
+                    </div>
+                  );
+                })}
+
+                {/* Today tasks */}
+                {data.todayTasks.map((task) => {
+                  const companyId = task.company?.id || task.deal?.companyId;
+                  const companyName = task.company?.name || undefined;
+                  const dueTime = format(new Date(task.dueDate), "HH:mm");
+
+                  return (
+                    <div key={task.id} className="flex items-center gap-3 bg-white/70 rounded-lg px-4 py-2.5 border border-amber-200">
+                      <Clock className="w-4 h-4 text-amber-500 flex-shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold text-slate-900 truncate">{task.subject}</p>
+                        <div className="flex items-center gap-2 mt-0.5">
+                          {companyId && companyName && (
+                            <Link
+                              href={`/companies/${companyId}`}
+                              className="text-xs text-indigo-600 hover:text-indigo-800 font-medium hover:underline flex items-center gap-1"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <Building2Icon className="w-3 h-3" />
+                              {companyName}
+                            </Link>
+                          )}
+                          {task.contact && (
+                            <span className="text-xs text-slate-500">
+                              {task.contact.firstName} {task.contact.lastName}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <span className="text-xs font-bold text-amber-700 bg-amber-100 px-2 py-1 rounded-full flex-shrink-0">
+                        Due {dueTime}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="p-6 max-w-[1400px] mx-auto">
         {activeTab === "sales" && <SalesTab data={data} />}

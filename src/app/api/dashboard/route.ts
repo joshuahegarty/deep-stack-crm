@@ -54,6 +54,43 @@ export async function GET(request: NextRequest) {
       }),
     ]);
 
+    // ── Tasks due today and overdue (for the urgent banner) ──
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const endOfToday = new Date();
+    endOfToday.setHours(23, 59, 59, 999);
+
+    const [overdueTasks, todayTasks] = await Promise.all([
+      prisma.activity.findMany({
+        where: {
+          ...activityOwnerFilter,
+          dueDate: { lt: startOfToday },
+          completedAt: null,
+        },
+        orderBy: { dueDate: "asc" },
+        include: {
+          owner: { select: { name: true } },
+          contact: { select: { firstName: true, lastName: true } },
+          company: { select: { id: true, name: true } },
+          deal: { select: { id: true, title: true, companyId: true } },
+        },
+      }),
+      prisma.activity.findMany({
+        where: {
+          ...activityOwnerFilter,
+          dueDate: { gte: startOfToday, lte: endOfToday },
+          completedAt: null,
+        },
+        orderBy: { dueDate: "asc" },
+        include: {
+          owner: { select: { name: true } },
+          contact: { select: { firstName: true, lastName: true } },
+          company: { select: { id: true, name: true } },
+          deal: { select: { id: true, title: true, companyId: true } },
+        },
+      }),
+    ]);
+
     // ── Classify stages ──
     const onboardingKeywords = ["assigned to onboarding", "go live date set", "go live"];
     const lostKeywords = ["lost"];
@@ -296,6 +333,9 @@ export async function GET(request: NextRequest) {
       // Activities (keep existing)
       recentActivities,
       upcomingActivities,
+      // Urgent tasks
+      overdueTasks,
+      todayTasks,
     });
   } catch (error) {
     console.error("Error fetching dashboard stats:", error);
