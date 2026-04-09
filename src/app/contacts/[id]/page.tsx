@@ -547,24 +547,11 @@ export default function ContactDetailPage() {
           {/* ── Right Column (1/3) ── */}
           <div className="space-y-6">
 
-            {/* Quick Stats */}
-            {contact.company && (
-              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm text-center">
-                <p className="text-2xl font-bold text-slate-900">{contact.company.deals?.length || 0}</p>
-                <p className="text-xs text-slate-500 mt-0.5">Company Deals</p>
-              </div>
-            )}
-
             {/* Company Deals Panel */}
             {contact.company && (
               <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <div className="px-5 py-4 border-b border-slate-100">
                   <h3 className="text-sm font-semibold text-slate-900 uppercase tracking-wider">{contact.company.name} Deals</h3>
-                  {contact.company.deals && contact.company.deals.length > 0 && (
-                    <span className="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">
-                      {contact.company.deals.length}
-                    </span>
-                  )}
                 </div>
                 <div className="p-4">
                   {contact.company.deals && contact.company.deals.length > 0 ? (
