@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import PageHeader from "@/components/page-header";
-import { Plus, GripVertical, Building2, ChevronLeft, ChevronRight, Package, TrendingUp } from "lucide-react";
+import { Plus, GripVertical, Building2, ChevronLeft, ChevronRight, Package, TrendingUp, X, Pencil, Save, Loader2 } from "lucide-react";
 
 interface Company {
   id: string;
@@ -15,6 +15,13 @@ interface Company {
   parcelsPerWeek?: number;
   totalWeeklyMargin?: string | number;
   size?: string;
+  mainPhone?: string;
+  mainEmail?: string;
+  website?: string;
+  currentCouriers?: string[];
+  marginPerShipment?: string | number;
+  competitorPricing?: string;
+  source?: string;
 }
 
 interface Deal {
@@ -23,7 +30,8 @@ interface Deal {
   value?: number;
   probability?: number;
   stageId: string;
-  stage: { id: string; name: string; isWon: boolean; isLost: boolean; probability: number };
+  demoCompleted: string;
+  stage: { id: string; name: string; isWon: boolean; isLost: boolean; probability: number; order?: number };
   company?: Company | null;
   owner: { name: string };
 }
@@ -47,6 +55,16 @@ export default function DealsPage() {
   const [dragOverStage, setDragOverStage] = useState<string | null>(null);
   const [updating, setUpdating] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Demo confirmation modal state
+  const [showDemoModal, setShowDemoModal] = useState(false);
+  const [pendingDrop, setPendingDrop] = useState<{ deal: Deal; oldStageId: string; newStageId: string } | null>(null);
+
+  // Company quick-edit panel state
+  const [editingCompany, setEditingCompany] = useState<Company | null>(null);
+  const [editingDealId, setEditingDealId] = useState<string | null>(null);
+  const [companyForm, setCompanyForm] = useState<Record<string, string | number | string[]>>({});
+  const [savingCompany, setSavingCompany] = useState(false);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -76,6 +94,7 @@ export default function DealsPage() {
               value: deal.value ? parseFloat(String(deal.value)) : undefined,
               probability: deal.probability as number | undefined,
               stageId: deal.stageId as string,
+              demoCompleted: (deal.demoCompleted as string) || "NOT_SET",
               stage: deal.stage as Deal["stage"],
               company: deal.company as Deal["company"],
               owner: deal.owner as Deal["owner"],
@@ -129,6 +148,75 @@ export default function DealsPage() {
     }
   };
 
+  // Find the "Demo Completed" stage
+  const demoCompletedStage = stages.find(
+    (s) => s.name.toLowerCase().includes("demo completed")
+  );
+
+  const isTargetAtOrPastDemoCompleted = (targetStageId: string): boolean => {
+    if (!demoCompletedStage) return false;
+    const targetStage = stages.find((s) => s.id === targetStageId);
+    if (!targetStage) return false;
+    return targetStage.order >= demoCompletedStage.order;
+  };
+
+  const executeStageMove = async (
+    dealToMove: Deal,
+    oldStageId: string,
+    newStageId: string,
+    demoStatus?: string,
+    note?: string
+  ) => {
+    const newStage = stages.find((s) => s.id === newStageId);
+
+    // Optimistic update
+    setDeals((prev) => {
+      const updated = { ...prev };
+      updated[oldStageId] = updated[oldStageId].filter((d) => d.id !== dealToMove.id);
+      const movedDeal = {
+        ...dealToMove,
+        stageId: newStageId,
+        demoCompleted: demoStatus || dealToMove.demoCompleted,
+        stage: newStage
+          ? { id: newStage.id, name: newStage.name, isWon: newStage.isWon, isLost: newStage.isLost, probability: newStage.probability, order: newStage.order }
+          : dealToMove.stage,
+      };
+      updated[newStageId] = [...(updated[newStageId] || []), movedDeal];
+      return updated;
+    });
+    setUpdating(dealToMove.id);
+
+    try {
+      const res = await fetch(`/api/deals/${dealToMove.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          stageId: newStageId,
+          ...(demoStatus && { demoCompleted: demoStatus }),
+          ...(note && { note }),
+        }),
+      });
+
+      if (!res.ok) {
+        setDeals((prev) => {
+          const reverted = { ...prev };
+          reverted[newStageId] = reverted[newStageId].filter((d) => d.id !== dealToMove.id);
+          reverted[oldStageId] = [...reverted[oldStageId], { ...dealToMove, stageId: oldStageId }];
+          return reverted;
+        });
+      }
+    } catch {
+      setDeals((prev) => {
+        const reverted = { ...prev };
+        reverted[newStageId] = reverted[newStageId].filter((d) => d.id !== dealToMove.id);
+        reverted[oldStageId] = [...reverted[oldStageId], { ...dealToMove, stageId: oldStageId }];
+        return reverted;
+      });
+    } finally {
+      setUpdating(null);
+    }
+  };
+
   const handleDrop = async (e: React.DragEvent, stageId: string) => {
     e.preventDefault();
     setDragOverStage(null);
@@ -140,49 +228,107 @@ export default function DealsPage() {
 
     const dealToMove = draggedDeal;
     const oldStageId = dealToMove.stageId;
-    const newStage = stages.find((s) => s.id === stageId);
-
-    // Optimistic update
-    setDeals((prev) => {
-      const updated = { ...prev };
-      updated[oldStageId] = updated[oldStageId].filter((d) => d.id !== dealToMove.id);
-      const movedDeal = {
-        ...dealToMove,
-        stageId,
-        stage: newStage
-          ? { id: newStage.id, name: newStage.name, isWon: newStage.isWon, isLost: newStage.isLost, probability: newStage.probability }
-          : dealToMove.stage,
-      };
-      updated[stageId] = [...(updated[stageId] || []), movedDeal];
-      return updated;
-    });
     setDraggedDeal(null);
-    setUpdating(dealToMove.id);
 
+    // Check if we need to ask about demo completion
+    const needsDemoAnswer =
+      dealToMove.demoCompleted === "NOT_SET" &&
+      isTargetAtOrPastDemoCompleted(stageId);
+
+    if (needsDemoAnswer) {
+      setPendingDrop({ deal: dealToMove, oldStageId, newStageId: stageId });
+      setShowDemoModal(true);
+      return;
+    }
+
+    await executeStageMove(dealToMove, oldStageId, stageId);
+  };
+
+  const handleDemoResponse = async (response: "YES" | "NO") => {
+    if (!pendingDrop) return;
+    setShowDemoModal(false);
+
+    const note = response === "YES"
+      ? "Demo was completed before this stage move"
+      : "No demo — customer progressed without a demo";
+
+    await executeStageMove(pendingDrop.deal, pendingDrop.oldStageId, pendingDrop.newStageId, response, note);
+    setPendingDrop(null);
+  };
+
+  const handleDemoCancelDrop = () => {
+    setShowDemoModal(false);
+    setPendingDrop(null);
+  };
+
+  // ─── Company Quick-Edit ───────────────────────────────────────────────────
+  const openCompanyEditor = (e: React.MouseEvent, deal: Deal) => {
+    e.stopPropagation(); // Don't navigate to deal
+    if (!deal.company) return;
+    const c = deal.company;
+    setEditingCompany(c);
+    setEditingDealId(deal.id);
+    setCompanyForm({
+      name: c.name || "",
+      leadPriority: c.leadPriority || "",
+      parcelsPerWeek: c.parcelsPerWeek || 0,
+      totalWeeklyMargin: c.totalWeeklyMargin ? parseFloat(String(c.totalWeeklyMargin)) : 0,
+      marginPerShipment: c.marginPerShipment ? parseFloat(String(c.marginPerShipment)) : 0,
+      ecommercePlatforms: c.ecommercePlatforms || [],
+      currentCouriers: c.currentCouriers || [],
+      mainPhone: c.mainPhone || "",
+      mainEmail: c.mainEmail || "",
+      website: c.website || "",
+      competitorPricing: c.competitorPricing || "",
+      source: c.source || "",
+    });
+  };
+
+  const saveCompany = async () => {
+    if (!editingCompany) return;
+    setSavingCompany(true);
     try {
-      const res = await fetch(`/api/deals/${dealToMove.id}`, {
-        method: "PATCH",
+      const res = await fetch(`/api/companies/${editingCompany.id}`, {
+        method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stageId }),
+        body: JSON.stringify(companyForm),
       });
 
-      if (!res.ok) {
+      if (res.ok) {
+        // Update deal cards with new company data
+        const updatedCompany: Company = {
+          ...editingCompany,
+          name: companyForm.name as string,
+          leadPriority: companyForm.leadPriority as string,
+          parcelsPerWeek: companyForm.parcelsPerWeek as number,
+          totalWeeklyMargin: companyForm.totalWeeklyMargin as number,
+          marginPerShipment: companyForm.marginPerShipment as number,
+          ecommercePlatforms: companyForm.ecommercePlatforms as string[],
+          currentCouriers: companyForm.currentCouriers as string[],
+          mainPhone: companyForm.mainPhone as string,
+          mainEmail: companyForm.mainEmail as string,
+          website: companyForm.website as string,
+          competitorPricing: companyForm.competitorPricing as string,
+          source: companyForm.source as string,
+        };
+
         setDeals((prev) => {
-          const reverted = { ...prev };
-          reverted[stageId] = reverted[stageId].filter((d) => d.id !== dealToMove.id);
-          reverted[oldStageId] = [...reverted[oldStageId], { ...dealToMove, stageId: oldStageId }];
-          return reverted;
+          const updated = { ...prev };
+          Object.keys(updated).forEach((stageId) => {
+            updated[stageId] = updated[stageId].map((d) =>
+              d.company?.id === editingCompany.id ? { ...d, company: updatedCompany } : d
+            );
+          });
+          return updated;
         });
+
+        setEditingCompany(null);
+        setEditingDealId(null);
       }
-    } catch {
-      setDeals((prev) => {
-        const reverted = { ...prev };
-        reverted[stageId] = reverted[stageId].filter((d) => d.id !== dealToMove.id);
-        reverted[oldStageId] = [...reverted[oldStageId], { ...dealToMove, stageId: oldStageId }];
-        return reverted;
-      });
+    } catch (err) {
+      console.error("Failed to save company:", err);
     } finally {
-      setUpdating(null);
+      setSavingCompany(false);
     }
   };
 
@@ -385,6 +531,13 @@ export default function DealsPage() {
                                 <span className="text-xs font-medium text-slate-700 truncate">
                                   {deal.company.name}
                                 </span>
+                                <button
+                                  onClick={(e) => openCompanyEditor(e, deal)}
+                                  className="p-0.5 rounded hover:bg-slate-100 text-slate-300 hover:text-indigo-500 transition-colors opacity-0 group-hover:opacity-100 flex-shrink-0"
+                                  title="Edit company"
+                                >
+                                  <Pencil className="w-2.5 h-2.5" />
+                                </button>
                                 {deal.company.leadPriority && (
                                   <span className={`text-[10px] px-1 py-0.5 rounded font-medium ml-auto flex-shrink-0 ${priorityColour(deal.company.leadPriority)}`}>
                                     {deal.company.leadPriority}
@@ -486,6 +639,276 @@ export default function DealsPage() {
           })}
         </div>
       </div>
+
+      {/* ─── Demo Completion Modal ───────────────────────────────────────── */}
+      {showDemoModal && pendingDrop && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+          <div className="bg-white rounded-xl shadow-xl p-6 w-full max-w-sm mx-4">
+            <h3 className="text-lg font-bold text-slate-900 mb-2">Demo Completed?</h3>
+            <p className="text-sm text-slate-600 mb-1">
+              You&apos;re moving <span className="font-semibold">{pendingDrop.deal.title}</span> past the demo stage.
+            </p>
+            <p className="text-sm text-slate-600 mb-6">Was a demo completed for this deal?</p>
+            <div className="flex gap-3">
+              <button
+                onClick={() => handleDemoResponse("YES")}
+                className="flex-1 px-4 py-2.5 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors font-medium text-sm"
+              >
+                Yes
+              </button>
+              <button
+                onClick={() => handleDemoResponse("NO")}
+                className="flex-1 px-4 py-2.5 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-medium text-sm"
+              >
+                No
+              </button>
+              <button
+                onClick={handleDemoCancelDrop}
+                className="px-4 py-2.5 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition-colors font-medium text-sm"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ─── Company Quick-Edit Panel ────────────────────────────────────── */}
+      {editingCompany && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div className="absolute inset-0 bg-black/30" onClick={() => { setEditingCompany(null); setEditingDealId(null); }} />
+          <div className="relative w-full max-w-md bg-white shadow-2xl h-full overflow-y-auto">
+            {/* Header */}
+            <div className="sticky top-0 bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between z-10">
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">Edit Company</h3>
+                <p className="text-sm text-slate-500">{editingCompany.name}</p>
+              </div>
+              <button
+                onClick={() => { setEditingCompany(null); setEditingDealId(null); }}
+                className="p-2 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5">
+              {/* Company Name */}
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Company Name</label>
+                <input
+                  type="text"
+                  value={companyForm.name as string}
+                  onChange={(e) => setCompanyForm({ ...companyForm, name: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              {/* Lead Priority */}
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Lead Priority</label>
+                <select
+                  value={companyForm.leadPriority as string}
+                  onChange={(e) => setCompanyForm({ ...companyForm, leadPriority: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="">Not Set</option>
+                  <option value="HIGH">High</option>
+                  <option value="MEDIUM">Medium</option>
+                  <option value="LOW">Low</option>
+                </select>
+              </div>
+
+              {/* Source */}
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Source</label>
+                <select
+                  value={companyForm.source as string}
+                  onChange={(e) => setCompanyForm({ ...companyForm, source: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="">Not Set</option>
+                  <option value="GHL">GHL</option>
+                  <option value="Website">Website</option>
+                  <option value="Referral">Referral</option>
+                  <option value="LinkedIn">LinkedIn</option>
+                  <option value="Cold Outreach">Cold Outreach</option>
+                </select>
+              </div>
+
+              <hr className="border-slate-200" />
+
+              {/* Shipping Stats */}
+              <h4 className="text-sm font-semibold text-slate-800">Shipping Profile</h4>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">Parcels/Week</label>
+                  <input
+                    type="number"
+                    value={companyForm.parcelsPerWeek as number}
+                    onChange={(e) => setCompanyForm({ ...companyForm, parcelsPerWeek: parseInt(e.target.value) || 0 })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">Margin/Shipment (£)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={companyForm.marginPerShipment as number}
+                    onChange={(e) => setCompanyForm({ ...companyForm, marginPerShipment: parseFloat(e.target.value) || 0 })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Total Weekly Margin (£)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={companyForm.totalWeeklyMargin as number}
+                  onChange={(e) => setCompanyForm({ ...companyForm, totalWeeklyMargin: parseFloat(e.target.value) || 0 })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <hr className="border-slate-200" />
+
+              {/* Ecommerce Platforms */}
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Ecommerce Platforms</label>
+                <div className="flex flex-wrap gap-2 mb-2">
+                  {["Shopify", "Amazon", "eBay", "WooCommerce", "Magento", "BigCommerce", "Etsy", "Other"].map((platform) => {
+                    const selected = ((companyForm.ecommercePlatforms as string[]) || []).includes(platform);
+                    return (
+                      <button
+                        key={platform}
+                        type="button"
+                        onClick={() => {
+                          const current = (companyForm.ecommercePlatforms as string[]) || [];
+                          setCompanyForm({
+                            ...companyForm,
+                            ecommercePlatforms: selected
+                              ? current.filter((p) => p !== platform)
+                              : [...current, platform],
+                          });
+                        }}
+                        className={`text-xs px-2.5 py-1.5 rounded-lg border transition-colors ${
+                          selected
+                            ? "bg-purple-50 text-purple-700 border-purple-300"
+                            : "bg-white text-slate-500 border-slate-200 hover:border-slate-300"
+                        }`}
+                      >
+                        {platform}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Current Couriers */}
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Current Couriers</label>
+                <div className="flex flex-wrap gap-2 mb-2">
+                  {["DPD", "Royal Mail", "Hermes/Evri", "DHL", "UPS", "FedEx", "Yodel", "Amazon Logistics", "Other"].map((courier) => {
+                    const selected = ((companyForm.currentCouriers as string[]) || []).includes(courier);
+                    return (
+                      <button
+                        key={courier}
+                        type="button"
+                        onClick={() => {
+                          const current = (companyForm.currentCouriers as string[]) || [];
+                          setCompanyForm({
+                            ...companyForm,
+                            currentCouriers: selected
+                              ? current.filter((c) => c !== courier)
+                              : [...current, courier],
+                          });
+                        }}
+                        className={`text-xs px-2.5 py-1.5 rounded-lg border transition-colors ${
+                          selected
+                            ? "bg-blue-50 text-blue-700 border-blue-300"
+                            : "bg-white text-slate-500 border-slate-200 hover:border-slate-300"
+                        }`}
+                      >
+                        {courier}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <hr className="border-slate-200" />
+
+              {/* Contact Info */}
+              <h4 className="text-sm font-semibold text-slate-800">Contact Details</h4>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Phone</label>
+                <input
+                  type="tel"
+                  value={companyForm.mainPhone as string}
+                  onChange={(e) => setCompanyForm({ ...companyForm, mainPhone: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Email</label>
+                <input
+                  type="email"
+                  value={companyForm.mainEmail as string}
+                  onChange={(e) => setCompanyForm({ ...companyForm, mainEmail: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Website</label>
+                <input
+                  type="url"
+                  value={companyForm.website as string}
+                  onChange={(e) => setCompanyForm({ ...companyForm, website: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <hr className="border-slate-200" />
+
+              {/* Competitor Pricing */}
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Competitor Pricing Notes</label>
+                <textarea
+                  value={companyForm.competitorPricing as string}
+                  onChange={(e) => setCompanyForm({ ...companyForm, competitorPricing: e.target.value })}
+                  rows={3}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none"
+                />
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="sticky bottom-0 bg-white border-t border-slate-200 px-6 py-4 flex gap-3">
+              <button
+                onClick={saveCompany}
+                disabled={savingCompany}
+                className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors font-medium text-sm disabled:opacity-50"
+              >
+                {savingCompany ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                {savingCompany ? "Saving..." : "Save Changes"}
+              </button>
+              <button
+                onClick={() => { setEditingCompany(null); setEditingDealId(null); }}
+                className="px-4 py-2.5 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition-colors font-medium text-sm"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

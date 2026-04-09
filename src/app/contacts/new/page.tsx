@@ -488,35 +488,6 @@ export default function NewContactPage() {
               </div>
             </div>
 
-            {/* Section 4: Status */}
-            <div className="mb-8">
-              <h2 className="text-lg font-semibold text-slate-900 mb-6 pb-4 border-b border-slate-200">
-                Status
-              </h2>
-
-              <div className="max-w-xs">
-                <label className={labelClass}>Contact Status</label>
-                <div className="relative">
-                  <div
-                    className={`absolute left-4 top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full ${getStatusColour(formData.status)}`}
-                  />
-                  <select
-                    name="status"
-                    value={formData.status}
-                    onChange={handleChange}
-                    className="w-full pl-9 pr-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent appearance-none bg-white"
-                  >
-                    <option value="LEAD">Lead</option>
-                    <option value="ACTIVE">Active</option>
-                    <option value="CUSTOMER">Customer</option>
-                    <option value="INACTIVE">Inactive</option>
-                    <option value="CHURNED">Churned</option>
-                    <option value="DO_NOT_CONTACT">Do Not Contact</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-
             {/* Actions */}
             <div className="flex gap-4 pt-4 border-t border-slate-200">
               <button

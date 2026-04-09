@@ -378,23 +378,7 @@ function NewDealForm() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  Probability (%)
-                </label>
-                <input
-                  type="number"
-                  name="probability"
-                  value={formData.probability}
-                  onChange={handleChange}
-                  min="0"
-                  max="100"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 bg-slate-50"
-                  readOnly
-                  title="Set automatically from pipeline stage"
-                />
-                <p className="text-xs text-slate-400 mt-1">Auto-set from pipeline stage</p>
-              </div>
+              {/* Probability is derived from pipeline stage — no separate field needed */}
             </div>
 
             <div className="mb-6">

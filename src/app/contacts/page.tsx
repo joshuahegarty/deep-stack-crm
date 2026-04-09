@@ -174,9 +174,6 @@ export default function ContactsPage() {
                   <th className="text-left px-6 py-3 text-sm font-medium text-slate-700">
                     Department
                   </th>
-                  <th className="text-left px-6 py-3 text-sm font-medium text-slate-700">
-                    Status
-                  </th>
                   <th className="text-center px-4 py-3 text-sm font-medium text-slate-700 w-12" title="Primary Contact">
                     <UserCheck className="w-4 h-4 mx-auto text-slate-400" />
                   </th>
@@ -254,17 +251,6 @@ export default function ContactsPage() {
                     <td className="px-6 py-4">
                       <span className="text-sm text-slate-600">
                         {contact.department || "—"}
-                      </span>
-                    </td>
-
-                    {/* Status */}
-                    <td className="px-6 py-4">
-                      <span
-                        className={`inline-block px-2.5 py-1 text-xs font-medium rounded-md border ${getStatusBadgeStyle(
-                          contact.status
-                        )}`}
-                      >
-                        {getStatusLabel(contact.status)}
                       </span>
                     </td>
 

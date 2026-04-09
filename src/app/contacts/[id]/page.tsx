@@ -222,9 +222,6 @@ export default function ContactDetailPage() {
                     </p>
                   )}
                   <div className="flex items-center gap-3 mt-3 flex-wrap">
-                    <Badge variant={getStatusVariant(contact.status)}>
-                      {contact.status}
-                    </Badge>
                     {contact.isPrimaryContact && (
                       <span className="inline-flex items-center gap-1 px-3 py-1 bg-indigo-50 text-indigo-700 rounded-full text-sm font-medium">
                         <UserCheck className="w-4 h-4" />
