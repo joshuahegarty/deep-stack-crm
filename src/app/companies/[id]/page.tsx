@@ -191,6 +191,20 @@ export default function CompanyDetailPage() {
   const [editingNoteContent, setEditingNoteContent] = useState("");
   const [noteEditSaving, setNoteEditSaving] = useState(false);
 
+  // AI suggestion state
+  const [aiSuggestions, setAiSuggestions] = useState<{
+    actions: Array<{
+      type: string;
+      subject: string;
+      description: string;
+      urgency: "high" | "medium" | "low";
+      suggestedDays?: number;
+    }>;
+    reasoning: string;
+  } | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [creatingFromSuggestion, setCreatingFromSuggestion] = useState<number | null>(null);
+
   // Activity reschedule state
   const [reschedulingActivityId, setReschedulingActivityId] = useState<string | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState("");
@@ -339,6 +353,7 @@ export default function CompanyDetailPage() {
   // ── Note CRUD ──
   const handleCreateNote = async () => {
     if (!noteContent.trim() || !currentUserId) return;
+    const savedNoteContent = noteContent;
     setNoteSaving(true);
     try {
       const res = await fetch("/api/notes", {
@@ -359,10 +374,77 @@ export default function CompanyDetailPage() {
       );
       setNoteContent("");
       setShowNoteForm(false);
+
+      // Trigger AI analysis
+      setAiLoading(true);
+      setAiSuggestions(null);
+      try {
+        const aiRes = await fetch("/api/notes/suggest-actions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            noteContent: savedNoteContent,
+            companyName: company?.name,
+            existingActivities: company?.activities?.slice(0, 5),
+          }),
+        });
+        if (aiRes.ok) {
+          const suggestions = await aiRes.json();
+          if (suggestions.actions && suggestions.actions.length > 0) {
+            setAiSuggestions(suggestions);
+          }
+        }
+      } catch (aiErr) {
+        console.error("AI suggestion failed:", aiErr);
+      } finally {
+        setAiLoading(false);
+      }
     } catch (err) {
       console.error("Error creating note:", err);
     } finally {
       setNoteSaving(false);
+    }
+  };
+
+  const handleCreateFromSuggestion = async (index: number) => {
+    if (!currentUserId || !aiSuggestions) return;
+    const action = aiSuggestions.actions[index];
+    setCreatingFromSuggestion(index);
+    try {
+      const dueDate = action.suggestedDays
+        ? new Date(Date.now() + action.suggestedDays * 24 * 60 * 60 * 1000).toISOString()
+        : undefined;
+
+      const res = await fetch("/api/activities", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: action.type,
+          subject: action.subject,
+          description: action.description,
+          dueDate,
+          companyId,
+          ownerId: currentUserId,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to create activity");
+      const newActivity = await res.json();
+      setCompany((prev) =>
+        prev
+          ? { ...prev, activities: [newActivity, ...(prev.activities || [])] }
+          : prev
+      );
+      // Remove the created suggestion from the list
+      setAiSuggestions((prev) => {
+        if (!prev) return null;
+        const remaining = prev.actions.filter((_, i) => i !== index);
+        if (remaining.length === 0) return null;
+        return { ...prev, actions: remaining };
+      });
+    } catch (err) {
+      console.error("Error creating activity from suggestion:", err);
+    } finally {
+      setCreatingFromSuggestion(null);
     }
   };
 
@@ -1260,6 +1342,107 @@ export default function CompanyDetailPage() {
                       </button>
                     </div>
                   </div>
+                </div>
+              )}
+
+              {/* AI Suggestions Panel */}
+              {(aiLoading || aiSuggestions) && (
+                <div className="px-6 py-5 border-b border-slate-100 bg-gradient-to-r from-violet-50 to-indigo-50">
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="flex items-center gap-2">
+                      <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center">
+                        <Sparkles className="w-4 h-4 text-white" />
+                      </div>
+                      <h3 className="text-sm font-semibold text-slate-900">AI Suggested Actions</h3>
+                    </div>
+                    {aiSuggestions && (
+                      <button
+                        onClick={() => setAiSuggestions(null)}
+                        className="p-1 rounded hover:bg-white/60 text-slate-400 hover:text-slate-600 transition-colors"
+                        title="Dismiss suggestions"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+
+                  {aiLoading ? (
+                    <div className="flex items-center gap-3 py-4">
+                      <svg className="animate-spin h-5 w-5 text-indigo-600" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                      </svg>
+                      <p className="text-sm text-slate-600">Analysing note for suggested follow-ups...</p>
+                    </div>
+                  ) : aiSuggestions ? (
+                    <div className="space-y-2.5">
+                      {aiSuggestions.reasoning && (
+                        <p className="text-xs text-slate-500 mb-3">{aiSuggestions.reasoning}</p>
+                      )}
+                      {aiSuggestions.actions.map((action, idx) => {
+                        const urgencyStyles = {
+                          high: "border-red-200 bg-red-50/50",
+                          medium: "border-amber-200 bg-amber-50/50",
+                          low: "border-green-200 bg-green-50/50",
+                        };
+                        const urgencyBadge = {
+                          high: "bg-red-100 text-red-700",
+                          medium: "bg-amber-100 text-amber-700",
+                          low: "bg-green-100 text-green-700",
+                        };
+                        const typeIcon: Record<string, string> = {
+                          CALL: "📞",
+                          EMAIL: "📧",
+                          MEETING: "📅",
+                          TASK: "✅",
+                          FOLLOW_UP: "🔄",
+                        };
+
+                        return (
+                          <div
+                            key={idx}
+                            className={`p-3 rounded-xl border ${urgencyStyles[action.urgency]} transition-all`}
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-2 mb-1">
+                                  <span className="text-base">{typeIcon[action.type] || "📋"}</span>
+                                  <p className="text-sm font-medium text-slate-900 truncate">{action.subject}</p>
+                                </div>
+                                <p className="text-xs text-slate-600 ml-7">{action.description}</p>
+                                <div className="flex items-center gap-2 mt-2 ml-7">
+                                  <span className={`text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded ${urgencyBadge[action.urgency]}`}>
+                                    {action.urgency}
+                                  </span>
+                                  <span className="text-[10px] text-slate-400 uppercase font-medium">{action.type.replace("_", " ")}</span>
+                                  {action.suggestedDays && (
+                                    <span className="text-[10px] text-slate-400">
+                                      Due in {action.suggestedDays} day{action.suggestedDays !== 1 ? "s" : ""}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              <button
+                                onClick={() => handleCreateFromSuggestion(idx)}
+                                disabled={creatingFromSuggestion === idx}
+                                className="flex-shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-xs font-medium disabled:opacity-50"
+                              >
+                                {creatingFromSuggestion === idx ? (
+                                  <svg className="animate-spin h-3.5 w-3.5" viewBox="0 0 24 24">
+                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                                  </svg>
+                                ) : (
+                                  <Plus className="w-3.5 h-3.5" />
+                                )}
+                                Create
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : null}
                 </div>
               )}
 
