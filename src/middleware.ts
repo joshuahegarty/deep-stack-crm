@@ -11,6 +11,7 @@ export function middleware(request: NextRequest) {
   // Always allow auth API routes and login/register pages
   if (
     pathname.startsWith("/api/auth") ||
+    pathname.startsWith("/api/health") ||
     pathname.startsWith("/login") ||
     pathname.startsWith("/register")
   ) {
