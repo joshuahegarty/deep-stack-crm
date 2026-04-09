@@ -143,7 +143,7 @@ export default function ContactsPage() {
                 <div
                   key={contact.id}
                   onClick={() => router.push(`/contacts/${contact.id}`)}
-                  className="group flex items-center gap-4 px-5 py-3.5 hover:bg-slate-50 cursor-pointer transition-colors"
+                  className="group flex items-center gap-4 px-5 py-3.5 hover:bg-slate-50 cursor-pointer transition-colors overflow-hidden"
                 >
                   {/* Avatar */}
                   {contact.photoUrl ? (
@@ -177,14 +177,14 @@ export default function ContactsPage() {
                   </div>
 
                   {/* Company */}
-                  <div className="hidden md:flex flex-1 min-w-0">
+                  <div className="hidden md:block flex-1 min-w-0 overflow-hidden">
                     {contact.company ? (
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
                           router.push(`/companies/${contact.company!.id}`);
                         }}
-                        className="text-xs text-indigo-600 hover:text-indigo-700 font-medium truncate"
+                        className="text-xs text-indigo-600 hover:text-indigo-700 font-medium truncate block max-w-full"
                       >
                         {contact.company.name}
                       </button>
