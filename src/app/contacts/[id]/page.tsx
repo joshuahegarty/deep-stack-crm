@@ -13,17 +13,13 @@ import {
   Star,
   UserCheck,
   ExternalLink,
-  Globe,
   Activity,
-  MessageSquare,
-  Calendar,
   Search,
   Edit3,
   Copy,
   ChevronRight,
   Clock,
   TrendingUp,
-  Hash,
 } from "lucide-react";
 import { format, formatDistanceToNow } from "date-fns";
 import LinkedInFinder from "@/components/linkedin-finder";
@@ -48,23 +44,6 @@ interface Company {
   deals?: Deal[];
 }
 
-interface ActivityItem {
-  id: string;
-  type: string;
-  subject: string;
-  description?: string;
-  createdAt: string;
-}
-
-interface Note {
-  id: string;
-  content: string;
-  createdAt: string;
-  author?: {
-    name: string;
-  };
-}
-
 interface Contact {
   id: string;
   firstName: string;
@@ -82,8 +61,6 @@ interface Contact {
   lastContactedAt?: string;
   createdAt: string;
   company?: Company | null;
-  activities?: ActivityItem[];
-  notes?: Note[];
 }
 
 const AVATAR_GRADIENTS = [
@@ -177,18 +154,6 @@ export default function ContactDetailPage() {
       DO_NOT_CONTACT: "error",
     };
     return variants[status] || "neutral";
-  };
-
-  const getActivityIcon = (type: string) => {
-    const iconMap: Record<string, { icon: React.ReactNode; bg: string; fg: string }> = {
-      CALL: { icon: <Phone className="w-3.5 h-3.5" />, bg: "bg-green-100", fg: "text-green-600" },
-      EMAIL: { icon: <Mail className="w-3.5 h-3.5" />, bg: "bg-blue-100", fg: "text-blue-600" },
-      MEETING: { icon: <Calendar className="w-3.5 h-3.5" />, bg: "bg-purple-100", fg: "text-purple-600" },
-      NOTE: { icon: <MessageSquare className="w-3.5 h-3.5" />, bg: "bg-amber-100", fg: "text-amber-600" },
-      TASK: { icon: <Activity className="w-3.5 h-3.5" />, bg: "bg-indigo-100", fg: "text-indigo-600" },
-      FOLLOW_UP: { icon: <Calendar className="w-3.5 h-3.5" />, bg: "bg-rose-100", fg: "text-rose-600" },
-    };
-    return iconMap[type] || { icon: <Activity className="w-3.5 h-3.5" />, bg: "bg-slate-100", fg: "text-slate-600" };
   };
 
   const getDealStageColor = (stageName: string): string => {
@@ -544,107 +509,51 @@ export default function ContactDetailPage() {
               </div>
             )}
 
-            {/* Activity Timeline */}
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-              <div className="px-6 py-4 border-b border-slate-100">
-                <h2 className="text-sm font-semibold text-slate-900 uppercase tracking-wider">Activity Timeline</h2>
-              </div>
-              <div className="p-6">
-                {contact.activities && contact.activities.length > 0 ? (
-                  <div className="relative">
-                    {/* Timeline line */}
-                    <div className="absolute left-[18px] top-3 bottom-3 w-px bg-slate-200" />
-
-                    <div className="space-y-5">
-                      {contact.activities.map((activity) => {
-                        const actStyle = getActivityIcon(activity.type);
-                        return (
-                          <div key={activity.id} className="flex gap-4 relative">
-                            <div className={`w-9 h-9 rounded-xl ${actStyle.bg} flex items-center justify-center ${actStyle.fg} flex-shrink-0 z-10`}>
-                              {actStyle.icon}
-                            </div>
-                            <div className="flex-1 min-w-0 pt-1">
-                              <div className="flex items-center justify-between gap-2">
-                                <p className="font-medium text-slate-900 text-sm truncate">
-                                  {activity.subject}
-                                </p>
-                                <span className="text-xs text-slate-400 flex-shrink-0">
-                                  {format(new Date(activity.createdAt), "d MMM yyyy")}
-                                </span>
-                              </div>
-                              {activity.description && (
-                                <p className="text-sm text-slate-500 mt-0.5 line-clamp-2">
-                                  {activity.description}
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
+            {/* Company Activity Summary — activities & notes live at company level */}
+            {contact.company && (
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                  <h2 className="text-sm font-semibold text-slate-900 uppercase tracking-wider">Company Activity</h2>
+                  <button
+                    onClick={() => router.push(`/companies/${contact.company!.id}`)}
+                    className="flex items-center gap-1.5 text-xs font-medium text-indigo-600 hover:text-indigo-700 transition-colors"
+                  >
+                    View all
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="p-6">
+                  <div className="text-center py-6">
+                    <div className="w-12 h-12 rounded-2xl bg-indigo-50 flex items-center justify-center mx-auto mb-3">
+                      <Building2 className="w-5 h-5 text-indigo-500" />
                     </div>
+                    <p className="text-sm text-slate-700 font-medium mb-1">Activities and notes are tracked at company level</p>
+                    <p className="text-xs text-slate-500 mb-4">
+                      Head to <span className="font-medium text-slate-700">{contact.company.name}</span> to view the full timeline, add notes, and manage activities.
+                    </p>
+                    <button
+                      onClick={() => router.push(`/companies/${contact.company!.id}`)}
+                      className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium"
+                    >
+                      <Activity className="w-4 h-4" />
+                      Go to {contact.company.name}
+                    </button>
                   </div>
-                ) : (
-                  <div className="text-center py-10">
-                    <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center mx-auto mb-3">
-                      <Activity className="w-5 h-5 text-slate-400" />
-                    </div>
-                    <p className="text-sm text-slate-500">No activity recorded yet</p>
-                  </div>
-                )}
+                </div>
               </div>
-            </div>
-
-            {/* Notes */}
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-              <div className="px-6 py-4 border-b border-slate-100">
-                <h2 className="text-sm font-semibold text-slate-900 uppercase tracking-wider">Notes</h2>
-              </div>
-              <div className="p-6">
-                {contact.notes && contact.notes.length > 0 ? (
-                  <div className="space-y-4">
-                    {contact.notes.map((note) => (
-                      <div
-                        key={note.id}
-                        className="p-4 rounded-xl bg-slate-50 border border-slate-100"
-                      >
-                        <div className="flex items-center justify-between mb-2">
-                          <p className="text-xs font-semibold text-slate-700">
-                            {note.author?.name || "Unknown"}
-                          </p>
-                          <p className="text-xs text-slate-400">
-                            {format(new Date(note.createdAt), "d MMM yyyy")}
-                          </p>
-                        </div>
-                        <p className="text-sm text-slate-700 leading-relaxed">{note.content}</p>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-center py-10">
-                    <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center mx-auto mb-3">
-                      <MessageSquare className="w-5 h-5 text-slate-400" />
-                    </div>
-                    <p className="text-sm text-slate-500">No notes yet</p>
-                  </div>
-                )}
-              </div>
-            </div>
+            )}
           </div>
 
           {/* ── Right Column (1/3) ── */}
           <div className="space-y-6">
 
             {/* Quick Stats */}
-            <div className="grid grid-cols-2 gap-3">
+            {contact.company && (
               <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm text-center">
-                <p className="text-2xl font-bold text-slate-900">{contact.company?.deals?.length || 0}</p>
+                <p className="text-2xl font-bold text-slate-900">{contact.company.deals?.length || 0}</p>
                 <p className="text-xs text-slate-500 mt-0.5">Company Deals</p>
               </div>
-              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm text-center">
-                <p className="text-2xl font-bold text-slate-900">{contact.activities?.length || 0}</p>
-                <p className="text-xs text-slate-500 mt-0.5">Activities</p>
-              </div>
-            </div>
+            )}
 
             {/* Company Deals Panel */}
             {contact.company && (

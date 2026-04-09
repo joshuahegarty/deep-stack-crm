@@ -33,17 +33,6 @@ export async function GET(
             },
           },
         },
-        activities: {
-          orderBy: {
-            createdAt: "desc",
-          },
-          take: 20,
-        },
-        notes: {
-          orderBy: {
-            createdAt: "desc",
-          },
-        },
       },
     });
 
@@ -125,17 +114,6 @@ export async function PUT(
                 },
               },
             },
-          },
-        },
-        activities: {
-          orderBy: {
-            createdAt: "desc",
-          },
-          take: 20,
-        },
-        notes: {
-          orderBy: {
-            createdAt: "desc",
           },
         },
       },
