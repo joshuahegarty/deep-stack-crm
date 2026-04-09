@@ -171,7 +171,11 @@ export async function GET(request: NextRequest) {
         hasResultA: html.includes('class="result__a"'),
         hasUddg: html.includes("uddg="),
         statusCode: res.status,
-        sample: html.slice(0, 500),
+        sample: html.slice(0, 2000),
+        linkedinContext: (() => {
+          const idx = html.indexOf("linkedin.com/in/");
+          return idx >= 0 ? html.slice(Math.max(0, idx - 200), idx + 200) : "not found";
+        })(),
       },
     });
   } catch (error) {
