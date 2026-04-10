@@ -855,7 +855,7 @@ export default function Dashboard() {
   };
 
   const runGhlSync = async (full: boolean = false) => {
-    if (full && !confirm("Run a FULL import from GHL? This pulls every contact in the location, not just new ones since the last sync.")) {
+    if (full && !confirm("Run a FULL import from GHL? This pulls every opportunity in every pipeline, not just new ones since the last sync. Existing deals will be updated in place.")) {
       return;
     }
     setGhlSyncing(true);
@@ -869,9 +869,21 @@ export default function Dashboard() {
       if (res.ok && data.result?.ok) {
         setGhlStatus(data.status);
         const r = data.result;
+        const unmapped = r.unmappedStages || {};
+        const unmappedEntries = Object.entries(unmapped) as Array<[string, number]>;
+        const unmappedCount = unmappedEntries.reduce((sum, [, n]) => sum + n, 0);
+        let message = `GHL ${full ? "full import" : "sync"} complete — ${r.created} created, ${r.updated || 0} updated, ${r.skipped} skipped, ${r.fetched} fetched.`;
+        if (unmappedCount > 0) {
+          const top = unmappedEntries
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 5)
+            .map(([name, n]) => `${name} (${n})`)
+            .join(", ");
+          message += ` ⚠️ ${unmappedCount} deals had no matching CRM stage and landed in Inbound: ${top}`;
+        }
         setGhlToast({
-          tone: "success",
-          message: `GHL ${full ? "full import" : "sync"} complete — ${r.created} new, ${r.skipped} duplicates, ${r.fetched} fetched.`,
+          tone: unmappedCount > 0 ? "error" : "success",
+          message,
         });
       } else {
         const errMsg = data.result?.errors?.[0] || data.error || "GHL sync failed";
@@ -884,7 +896,7 @@ export default function Dashboard() {
       });
     } finally {
       setGhlSyncing(false);
-      setTimeout(() => setGhlToast(null), 8000);
+      setTimeout(() => setGhlToast(null), 20000);
     }
   };
 

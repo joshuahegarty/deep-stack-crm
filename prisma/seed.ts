@@ -179,6 +179,17 @@ async function main() {
         isLost: true,
       },
     }),
+    prisma.pipelineStage.create({
+      data: {
+        name: "Long Term Revisit",
+        order: 15,
+        colour: "#64748b",
+        probability: 10,
+        isDefault: false,
+        isWon: false,
+        isLost: false,
+      },
+    }),
   ]);
 
   console.log("Created pipeline stages:", stages.length);

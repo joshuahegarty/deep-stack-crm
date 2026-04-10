@@ -33,6 +33,12 @@ export interface SyncResult {
   skipped: number;
   errors: string[];
   lastSyncAt: string;
+  /**
+   * GHL stage names that had no matching CRM pipeline stage and fell back
+   * to the default stage. Map keyed by "Pipeline > Stage" with count of
+   * opportunities affected, so the user can see what needs adding.
+   */
+  unmappedStages: Record<string, number>;
 }
 
 // Common free-email domains — we never create a company from these
@@ -125,28 +131,47 @@ async function getDefaultStageId(): Promise<string> {
 }
 
 /**
- * Build a map of GHL pipelineStageId → CRM PipelineStage.id by matching
- * on stage name (case-insensitive, whitespace-normalised).
- * If a GHL stage has no name-matched CRM stage, it will fall back to the default.
+ * Normalise stage names for matching: lowercase, strip punctuation and
+ * collapse whitespace. Means "Follow Up", "Follow-Up", "follow  up" all
+ * compare equal — which is what we want when GHL and the CRM have the
+ * same stage spelt slightly differently.
  */
-async function buildStageMap(): Promise<Map<string, string>> {
+function normaliseStageName(s: string): string {
+  return s
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/**
+ * Build a map of GHL pipelineStageId → CRM PipelineStage.id by matching
+ * on stage name (case-insensitive, punctuation-insensitive).
+ * Also returns a reverse index of GHL stageId → human-readable name so
+ * we can report which stages had no match.
+ */
+async function buildStageMap(): Promise<{
+  map: Map<string, string>;
+  ghlNames: Map<string, string>;
+}> {
   const [ghlPipelines, crmStages] = await Promise.all([
     fetchGhlPipelines(),
     prisma.pipelineStage.findMany(),
   ]);
 
-  const normalise = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
   const crmByName = new Map<string, string>();
-  for (const s of crmStages) crmByName.set(normalise(s.name), s.id);
+  for (const s of crmStages) crmByName.set(normaliseStageName(s.name), s.id);
 
   const map = new Map<string, string>();
+  const ghlNames = new Map<string, string>();
   for (const pipeline of ghlPipelines) {
     for (const stage of pipeline.stages || []) {
-      const match = crmByName.get(normalise(stage.name));
+      const match = crmByName.get(normaliseStageName(stage.name));
       if (match) map.set(stage.id, match);
+      ghlNames.set(stage.id, `${pipeline.name} > ${stage.name}`);
     }
   }
-  return map;
+  return { map, ghlNames };
 }
 
 async function findOrCreateCompany(
@@ -231,11 +256,17 @@ async function ingestOpportunity(
   opp: GhlOpportunity,
   ownerId: string,
   defaultStageId: string,
-  stageMap: Map<string, string>
+  stageMap: Map<string, string>,
+  ghlStageNames: Map<string, string>,
+  unmapped: Record<string, number>
 ): Promise<"created" | "updated" | "skipped"> {
   // Resolve the target CRM stage
   const mapped = opp.pipelineStageId ? stageMap.get(opp.pipelineStageId) : undefined;
   const stageId = mapped || defaultStageId;
+  if (!mapped && opp.pipelineStageId) {
+    const label = ghlStageNames.get(opp.pipelineStageId) || `(stage ${opp.pipelineStageId})`;
+    unmapped[label] = (unmapped[label] || 0) + 1;
+  }
 
   // Resolve contact details — the search endpoint sometimes only gives a contactId
   let contactInfo: Partial<GhlContact> | null = opp.contact || null;
@@ -321,6 +352,7 @@ export async function runGhlSync(
     skipped: 0,
     errors: [],
     lastSyncAt: new Date().toISOString(),
+    unmappedStages: {},
   };
 
   const state = await prisma.integrationState.upsert({
@@ -332,7 +364,7 @@ export async function runGhlSync(
   try {
     const ownerId = await getDefaultOwnerId();
     const defaultStageId = await getDefaultStageId();
-    const stageMap = await buildStageMap();
+    const { map: stageMap, ghlNames } = await buildStageMap();
 
     const since = opts.fullSync ? null : state.lastSyncAt;
     const opportunities = await fetchGhlOpportunitiesSince(since);
@@ -340,7 +372,14 @@ export async function runGhlSync(
 
     for (const opp of opportunities) {
       try {
-        const outcome = await ingestOpportunity(opp, ownerId, defaultStageId, stageMap);
+        const outcome = await ingestOpportunity(
+          opp,
+          ownerId,
+          defaultStageId,
+          stageMap,
+          ghlNames,
+          result.unmappedStages
+        );
         if (outcome === "created") result.created++;
         else if (outcome === "updated") result.updated++;
         else result.skipped++;
