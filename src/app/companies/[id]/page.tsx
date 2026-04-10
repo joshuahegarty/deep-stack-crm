@@ -179,6 +179,7 @@ export default function CompanyDetailPage() {
     subject: "",
     description: "",
     dueDate: "",
+    dueTime: "",
   });
 
   // Note form state
@@ -254,10 +255,32 @@ export default function CompanyDetailPage() {
   }, [companyId]);
 
   // ── Activity CRUD ──
+  const requiresDateTime = (type: string) => type === "CALL" || type === "MEETING";
+
+  const buildDueDate = (type: string, dateStr: string, timeStr: string): string | undefined => {
+    if (!dateStr) return undefined;
+    // CALL/MEETING require explicit time; others default to 17:00
+    const time = timeStr || (requiresDateTime(type) ? "" : "17:00");
+    if (!time) return undefined;
+    const [hours, minutes] = time.split(":").map(Number);
+    const dt = new Date(dateStr);
+    dt.setHours(hours, minutes, 0, 0);
+    return dt.toISOString();
+  };
+
+  const isActivityFormValid = () => {
+    if (!activityForm.subject.trim()) return false;
+    if (requiresDateTime(activityForm.type)) {
+      return !!activityForm.dueDate && !!activityForm.dueTime;
+    }
+    return true;
+  };
+
   const handleCreateActivity = async () => {
-    if (!activityForm.subject.trim() || !currentUserId) return;
+    if (!isActivityFormValid() || !currentUserId) return;
     setActivitySaving(true);
     try {
+      const dueDate = buildDueDate(activityForm.type, activityForm.dueDate, activityForm.dueTime);
       const res = await fetch("/api/activities", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -265,7 +288,7 @@ export default function CompanyDetailPage() {
           type: activityForm.type,
           subject: activityForm.subject,
           description: activityForm.description || undefined,
-          dueDate: activityForm.dueDate || undefined,
+          dueDate,
           companyId,
           ownerId: currentUserId,
         }),
@@ -277,7 +300,7 @@ export default function CompanyDetailPage() {
           ? { ...prev, activities: [newActivity, ...(prev.activities || [])] }
           : prev
       );
-      setActivityForm({ type: "CALL", subject: "", description: "", dueDate: "" });
+      setActivityForm({ type: "CALL", subject: "", description: "", dueDate: "", dueTime: "" });
       setShowActivityForm(false);
     } catch (err) {
       console.error("Error creating activity:", err);
@@ -411,9 +434,17 @@ export default function CompanyDetailPage() {
     const action = aiSuggestions.actions[index];
     setCreatingFromSuggestion(index);
     try {
-      const dueDate = action.suggestedDays
-        ? new Date(Date.now() + action.suggestedDays * 24 * 60 * 60 * 1000).toISOString()
-        : undefined;
+      let dueDate: string | undefined;
+      if (action.suggestedDays) {
+        const dt = new Date(Date.now() + action.suggestedDays * 24 * 60 * 60 * 1000);
+        // Calls/meetings default to 9am on the suggested day; other tasks default to 5pm (end of working day)
+        if (requiresDateTime(action.type)) {
+          dt.setHours(9, 0, 0, 0);
+        } else {
+          dt.setHours(17, 0, 0, 0);
+        }
+        dueDate = dt.toISOString();
+      }
 
       const res = await fetch("/api/activities", {
         method: "POST",
@@ -1108,22 +1139,39 @@ export default function CompanyDetailPage() {
                       />
                     </div>
 
-                    {/* Due date */}
+                    {/* Due date + time */}
                     <div>
-                      <label className="text-xs text-slate-500 font-medium mb-1 block">Due Date (optional)</label>
-                      <input
-                        type="date"
-                        value={activityForm.dueDate}
-                        onChange={(e) => setActivityForm((f) => ({ ...f, dueDate: e.target.value }))}
-                        className="px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400"
-                      />
+                      <label className="text-xs text-slate-500 font-medium mb-1 block">
+                        {requiresDateTime(activityForm.type)
+                          ? "Date & Time (required)"
+                          : "Due Date (optional — defaults to 5pm)"}
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="date"
+                          value={activityForm.dueDate}
+                          onChange={(e) => setActivityForm((f) => ({ ...f, dueDate: e.target.value }))}
+                          className="px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400"
+                        />
+                        {requiresDateTime(activityForm.type) && (
+                          <input
+                            type="time"
+                            value={activityForm.dueTime}
+                            onChange={(e) => setActivityForm((f) => ({ ...f, dueTime: e.target.value }))}
+                            className="px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400"
+                          />
+                        )}
+                      </div>
+                      {requiresDateTime(activityForm.type) && (!activityForm.dueDate || !activityForm.dueTime) && (
+                        <p className="text-xs text-red-600 mt-1">A {activityForm.type === "CALL" ? "call" : "meeting"} needs both a date and a time.</p>
+                      )}
                     </div>
 
                     {/* Save button */}
                     <div className="flex justify-end pt-1">
                       <button
                         onClick={handleCreateActivity}
-                        disabled={!activityForm.subject.trim() || activitySaving}
+                        disabled={!isActivityFormValid() || activitySaving}
                         className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {activitySaving ? (
