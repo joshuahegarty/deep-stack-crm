@@ -7,7 +7,8 @@ import {
   Target, PoundSterling, TrendingUp, Trophy, BarChart3,
   ShieldCheck, CheckCircle, AlertTriangle, XCircle,
   Activity, ChevronRight, Clock, ArrowRight, Megaphone,
-  AlertOctagon, User, Bell, AlertCircle, Building2 as Building2Icon
+  AlertOctagon, User, Bell, AlertCircle, Building2 as Building2Icon,
+  RefreshCw, Download
 } from "lucide-react";
 import { formatDistanceToNow, format } from "date-fns";
 
@@ -794,6 +795,53 @@ export default function Dashboard() {
   const [activeTab, setActiveTab] = useState<TabId>("sales");
   const [urgentExpanded, setUrgentExpanded] = useState(true);
 
+  // GHL sync state
+  const [ghlStatus, setGhlStatus] = useState<{
+    lastSyncAt?: string | null;
+    lastSyncOk?: boolean;
+    lastError?: string | null;
+    createdCount?: number;
+    skippedCount?: number;
+  } | null>(null);
+  const [ghlSyncing, setGhlSyncing] = useState(false);
+  const [ghlToast, setGhlToast] = useState<{ tone: "success" | "error"; message: string } | null>(null);
+
+  // Load GHL sync status on mount
+  useEffect(() => {
+    fetch("/api/integrations/ghl/sync")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => data?.status && setGhlStatus(data.status))
+      .catch(() => {});
+  }, []);
+
+  const runGhlSync = async () => {
+    setGhlSyncing(true);
+    setGhlToast(null);
+    try {
+      const res = await fetch("/api/integrations/ghl/sync", { method: "POST" });
+      const data = await res.json();
+      if (res.ok && data.result?.ok) {
+        setGhlStatus(data.status);
+        const r = data.result;
+        setGhlToast({
+          tone: "success",
+          message: `GHL sync complete — ${r.created} new, ${r.skipped} duplicates, ${r.fetched} fetched.`,
+        });
+      } else {
+        const errMsg = data.result?.errors?.[0] || data.error || "GHL sync failed";
+        setGhlToast({ tone: "error", message: errMsg });
+      }
+    } catch (err) {
+      setGhlToast({
+        tone: "error",
+        message: err instanceof Error ? err.message : "GHL sync failed",
+      });
+    } finally {
+      setGhlSyncing(false);
+      setTimeout(() => setGhlToast(null), 6000);
+    }
+  };
+
   useEffect(() => {
     fetch("/api/dashboard")
       .then((res) => {
@@ -845,6 +893,34 @@ export default function Dashboard() {
         title="Sales Dashboard"
         action={
           <div className="flex items-center gap-3">
+            <button
+              onClick={runGhlSync}
+              disabled={ghlSyncing}
+              title={
+                ghlStatus?.lastSyncAt
+                  ? `Last sync: ${format(new Date(ghlStatus.lastSyncAt), "d MMM HH:mm")}${ghlStatus.lastSyncOk === false ? " (failed)" : ""}`
+                  : "Never synced"
+              }
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border transition-colors ${
+                ghlStatus?.lastSyncOk === false
+                  ? "bg-red-50 border-red-200 hover:bg-red-100"
+                  : "bg-indigo-50 border-indigo-200 hover:bg-indigo-100"
+              } disabled:opacity-60 disabled:cursor-wait`}
+            >
+              {ghlSyncing ? (
+                <RefreshCw className="w-4 h-4 text-indigo-600 animate-spin" />
+              ) : (
+                <Download className={`w-4 h-4 ${ghlStatus?.lastSyncOk === false ? "text-red-600" : "text-indigo-600"}`} />
+              )}
+              <span className={`text-sm font-semibold ${ghlStatus?.lastSyncOk === false ? "text-red-700" : "text-indigo-700"}`}>
+                {ghlSyncing ? "Syncing..." : "Sync GHL"}
+              </span>
+              {ghlStatus?.lastSyncAt && !ghlSyncing && (
+                <span className="text-[10px] text-slate-500">
+                  {formatDistanceToNow(new Date(ghlStatus.lastSyncAt), { addSuffix: true })}
+                </span>
+              )}
+            </button>
             {todayCount > 0 && (
               <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200">
                 <Clock className="w-4 h-4 text-amber-600" />
@@ -889,6 +965,21 @@ export default function Dashboard() {
           </div>
         }
       />
+
+      {/* ─── GHL SYNC TOAST ──────────────────────────────────────────────── */}
+      {ghlToast && (
+        <div className="mx-6 mt-4 max-w-[1400px] xl:mx-auto">
+          <div
+            className={`rounded-lg px-4 py-3 text-sm font-medium border ${
+              ghlToast.tone === "success"
+                ? "bg-green-50 border-green-200 text-green-800"
+                : "bg-red-50 border-red-200 text-red-800"
+            }`}
+          >
+            {ghlToast.message}
+          </div>
+        </div>
+      )}
 
       {/* ─── URGENT TASKS BANNER ─────────────────────────────────────────── */}
       {urgentTotal > 0 && (
