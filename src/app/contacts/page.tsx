@@ -211,7 +211,10 @@ export default function ContactsPage() {
                         <span className="text-xs text-slate-500 truncate">{contact.email}</span>
                       </>
                     ) : (
-                      <span className="text-xs text-slate-400">—</span>
+                      <>
+                        <Mail className="w-3.5 h-3.5 text-red-400 flex-shrink-0" />
+                        <span className="text-xs text-red-500 italic truncate">No email</span>
+                      </>
                     )}
                   </div>
 
@@ -223,7 +226,10 @@ export default function ContactsPage() {
                         <span className="text-xs text-slate-500 truncate">{contact.mobile || contact.directPhone}</span>
                       </>
                     ) : (
-                      <span className="text-xs text-slate-400">—</span>
+                      <>
+                        <Phone className="w-3.5 h-3.5 text-red-400 flex-shrink-0" />
+                        <span className="text-xs text-red-500 italic truncate">No phone</span>
+                      </>
                     )}
                   </div>
 

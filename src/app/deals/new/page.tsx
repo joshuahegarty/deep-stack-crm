@@ -43,6 +43,8 @@ function NewDealForm() {
   const [formData, setFormData] = useState({
     title: "",
     value: "",
+    weeklyRevenue: "",
+    weeklyMargin: "",
     currency: "GBP",
     probability: "50",
     expectedCloseDate: "",
@@ -184,6 +186,8 @@ function NewDealForm() {
       const submitData = {
         ...formData,
         value: formData.value ? parseFloat(formData.value) : undefined,
+        weeklyRevenue: formData.weeklyRevenue ? parseFloat(formData.weeklyRevenue) : undefined,
+        weeklyMargin: formData.weeklyMargin ? parseFloat(formData.weeklyMargin) : undefined,
         probability: formData.probability ? parseInt(formData.probability) : undefined,
         expectedCloseDate: formData.expectedCloseDate
           ? new Date(formData.expectedCloseDate).toISOString()
@@ -360,25 +364,65 @@ function NewDealForm() {
               )}
             </div>
 
+            <div className="mb-6">
+              <label className="block text-sm font-medium text-slate-700 mb-2">
+                Total Deal Value
+              </label>
+              <div className="flex items-center gap-2">
+                <span className="text-slate-600">£</span>
+                <input
+                  type="number"
+                  name="value"
+                  value={formData.value}
+                  onChange={handleChange}
+                  step="0.01"
+                  placeholder="Total/headline contract value"
+                  className="flex-1 px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                />
+              </div>
+            </div>
+
             <div className="grid grid-cols-2 gap-6 mb-6">
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-2">
-                  Value
+                  Proposed Weekly Revenue
                 </label>
                 <div className="flex items-center gap-2">
                   <span className="text-slate-600">£</span>
                   <input
                     type="number"
-                    name="value"
-                    value={formData.value}
+                    name="weeklyRevenue"
+                    value={formData.weeklyRevenue}
                     onChange={handleChange}
                     step="0.01"
+                    placeholder="per week"
                     className="flex-1 px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600"
                   />
                 </div>
               </div>
 
-              {/* Probability is derived from pipeline stage — no separate field needed */}
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-2">
+                  Proposed Weekly Margin
+                </label>
+                <div className="flex items-center gap-2">
+                  <span className="text-slate-600">£</span>
+                  <input
+                    type="number"
+                    name="weeklyMargin"
+                    value={formData.weeklyMargin}
+                    onChange={handleChange}
+                    step="0.01"
+                    placeholder="per week"
+                    className="flex-1 px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                  />
+                </div>
+                {formData.weeklyRevenue && formData.weeklyMargin && parseFloat(formData.weeklyRevenue) > 0 && (
+                  <p className="text-xs text-slate-500 mt-1">
+                    {((parseFloat(formData.weeklyMargin) / parseFloat(formData.weeklyRevenue)) * 100).toFixed(1)}% margin
+                  </p>
+                )}
+              </div>
             </div>
 
             <div className="mb-6">

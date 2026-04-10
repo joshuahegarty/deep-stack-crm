@@ -44,6 +44,8 @@ export async function PUT(
       title,
       stageId,
       value,
+      weeklyRevenue,
+      weeklyMargin,
       currency,
       probability,
       expectedCloseDate,
@@ -59,6 +61,8 @@ export async function PUT(
         ...(title && { title }),
         ...(stageId && { stageId }),
         ...(value !== undefined && { value }),
+        ...(weeklyRevenue !== undefined && { weeklyRevenue }),
+        ...(weeklyMargin !== undefined && { weeklyMargin }),
         ...(currency && { currency }),
         ...(probability !== undefined && { probability }),
         ...(expectedCloseDate && {

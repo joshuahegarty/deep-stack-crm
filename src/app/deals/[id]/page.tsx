@@ -37,6 +37,8 @@ interface Deal {
   id: string;
   title: string;
   value?: number;
+  weeklyRevenue?: number;
+  weeklyMargin?: number;
   currency: string;
   probability?: number;
   expectedCloseDate?: string;
@@ -112,6 +114,8 @@ export default function DealDetailPage() {
         setDeal({
           ...dealData,
           value: dealData.value ? parseFloat(String(dealData.value)) : undefined,
+          weeklyRevenue: dealData.weeklyRevenue ? parseFloat(String(dealData.weeklyRevenue)) : undefined,
+          weeklyMargin: dealData.weeklyMargin ? parseFloat(String(dealData.weeklyMargin)) : undefined,
         });
         setStages(stagesData);
       } catch (err) {
@@ -160,6 +164,8 @@ export default function DealDetailPage() {
         ...deal,
         ...updatedDeal,
         value: updatedDeal.value ? parseFloat(String(updatedDeal.value)) : undefined,
+        weeklyRevenue: updatedDeal.weeklyRevenue ? parseFloat(String(updatedDeal.weeklyRevenue)) : undefined,
+        weeklyMargin: updatedDeal.weeklyMargin ? parseFloat(String(updatedDeal.weeklyMargin)) : undefined,
         stage: newStage
           ? { ...newStage, isWon: updatedDeal.stage?.isWon ?? false, isLost: updatedDeal.stage?.isLost ?? false }
           : deal.stage,
@@ -349,7 +355,7 @@ export default function DealDetailPage() {
                     <div className="flex items-start gap-3">
                       <DollarSign className="w-5 h-5 text-slate-400 mt-0.5 flex-shrink-0" />
                       <div>
-                        <p className="text-sm text-slate-600">Value</p>
+                        <p className="text-sm text-slate-600">Total Value</p>
                         <p className="text-base font-medium text-slate-900">
                           £{deal.value.toLocaleString("en-GB", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
                         </p>
@@ -358,6 +364,36 @@ export default function DealDetailPage() {
                             £{weightedValue.toLocaleString("en-GB", { maximumFractionDigits: 0 })} weighted ({deal.stage.probability}%)
                           </p>
                         )}
+                      </div>
+                    </div>
+                  )}
+
+                  {(deal.weeklyRevenue !== undefined || deal.weeklyMargin !== undefined) && (
+                    <div className="flex items-start gap-3">
+                      <DollarSign className="w-5 h-5 text-slate-400 mt-0.5 flex-shrink-0" />
+                      <div>
+                        <p className="text-sm text-slate-600">Proposed Weekly</p>
+                        <div className="flex items-baseline gap-3">
+                          <p className="text-base font-medium text-slate-900">
+                            {deal.weeklyRevenue !== undefined
+                              ? `£${deal.weeklyRevenue.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`
+                              : "—"}
+                            <span className="text-xs text-slate-400 ml-1">rev/wk</span>
+                          </p>
+                          <p className="text-base font-medium text-green-600">
+                            {deal.weeklyMargin !== undefined
+                              ? `£${deal.weeklyMargin.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`
+                              : "—"}
+                            <span className="text-xs text-slate-400 ml-1">margin/wk</span>
+                          </p>
+                        </div>
+                        {deal.weeklyRevenue !== undefined &&
+                          deal.weeklyMargin !== undefined &&
+                          deal.weeklyRevenue > 0 && (
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              {((deal.weeklyMargin / deal.weeklyRevenue) * 100).toFixed(1)}% margin
+                            </p>
+                          )}
                       </div>
                     </div>
                   )}

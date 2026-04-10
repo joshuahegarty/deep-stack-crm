@@ -28,6 +28,8 @@ interface Deal {
   id: string;
   title: string;
   value?: number;
+  weeklyRevenue?: number;
+  weeklyMargin?: number;
   probability?: number;
   stageId: string;
   demoCompleted: string;
@@ -92,6 +94,8 @@ export default function DealsPage() {
               id: deal.id as string,
               title: deal.title as string,
               value: deal.value ? parseFloat(String(deal.value)) : undefined,
+              weeklyRevenue: deal.weeklyRevenue ? parseFloat(String(deal.weeklyRevenue)) : undefined,
+              weeklyMargin: deal.weeklyMargin ? parseFloat(String(deal.weeklyMargin)) : undefined,
               probability: deal.probability as number | undefined,
               stageId: deal.stageId as string,
               demoCompleted: (deal.demoCompleted as string) || "NOT_SET",
@@ -574,6 +578,23 @@ export default function DealsPage() {
                             <div className="flex items-center gap-1 mb-2">
                               <Building2 className="w-3 h-3 text-slate-300 flex-shrink-0" />
                               <span className="text-xs text-slate-400 italic">No company</span>
+                            </div>
+                          )}
+
+                          {/* Weekly Revenue & Margin */}
+                          {(deal.weeklyRevenue !== undefined || deal.weeklyMargin !== undefined) && (
+                            <div className="flex items-center gap-2 mb-1 text-[11px]">
+                              <span className="text-slate-600">
+                                {deal.weeklyRevenue !== undefined
+                                  ? `£${deal.weeklyRevenue.toLocaleString("en-GB", { maximumFractionDigits: 0 })}/wk`
+                                  : "—/wk"}
+                              </span>
+                              <span className="text-slate-300">·</span>
+                              <span className="text-green-600 font-medium">
+                                {deal.weeklyMargin !== undefined
+                                  ? `£${deal.weeklyMargin.toLocaleString("en-GB", { maximumFractionDigits: 0 })} margin`
+                                  : "— margin"}
+                              </span>
                             </div>
                           )}
 

@@ -67,6 +67,8 @@ export async function POST(request: NextRequest) {
       stageId,
       ownerId,
       value,
+      weeklyRevenue,
+      weeklyMargin,
       currency,
       probability,
       expectedCloseDate,
@@ -90,6 +92,8 @@ export async function POST(request: NextRequest) {
         stageId,
         ownerId,
         value,
+        weeklyRevenue,
+        weeklyMargin,
         currency,
         probability,
         expectedCloseDate: expectedCloseDate
