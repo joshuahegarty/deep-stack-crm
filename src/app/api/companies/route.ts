@@ -108,9 +108,6 @@ export async function POST(request: NextRequest) {
           ? body.ecommercePlatforms : undefined,
         currentCouriers: Array.isArray(body.currentCouriers) && body.currentCouriers.length > 0
           ? body.currentCouriers : undefined,
-        parcelsPerWeek: int(body.parcelsPerWeek),
-        marginPerShipment: float(body.marginPerShipment),
-        totalWeeklyMargin: float(body.totalWeeklyMargin),
       },
     });
 

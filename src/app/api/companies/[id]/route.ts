@@ -119,9 +119,6 @@ export async function PUT(
       description,
       ecommercePlatforms,
       currentCouriers,
-      parcelsPerWeek,
-      marginPerShipment,
-      totalWeeklyMargin,
       competitorPricing,
       tags,
     } = body;
@@ -175,9 +172,6 @@ export async function PUT(
         ...(description !== undefined && { description }),
         ...(ecommercePlatforms !== undefined && { ecommercePlatforms }),
         ...(currentCouriers !== undefined && { currentCouriers }),
-        ...(parcelsPerWeek !== undefined && { parcelsPerWeek: parcelsPerWeek ? parseInt(parcelsPerWeek) : null }),
-        ...(marginPerShipment !== undefined && { marginPerShipment: marginPerShipment ? parseFloat(marginPerShipment) : null }),
-        ...(totalWeeklyMargin !== undefined && { totalWeeklyMargin: totalWeeklyMargin ? parseFloat(totalWeeklyMargin) : null }),
         ...(competitorPricing !== undefined && { competitorPricing }),
       },
       include: {

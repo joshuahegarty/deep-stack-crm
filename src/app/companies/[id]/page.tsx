@@ -124,9 +124,6 @@ interface Company {
   description?: string;
   ecommercePlatforms?: string[];
   currentCouriers?: string[];
-  parcelsPerWeek?: number;
-  marginPerShipment?: number;
-  totalWeeklyMargin?: number;
   competitorPricing?: string;
   createdAt: string;
   contacts?: Contact[];
@@ -1011,8 +1008,7 @@ export default function CompanyDetailPage() {
             </div>
 
             {/* Shipping Profile */}
-            {(company.currentCouriers?.length || company.parcelsPerWeek ||
-              company.marginPerShipment || company.totalWeeklyMargin || company.competitorPricing) && (
+            {(company.currentCouriers?.length || company.competitorPricing) && (
               <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
                 <div className="px-6 py-4 border-b border-slate-100 flex items-center gap-2">
                   <Truck className="w-4 h-4 text-slate-400" />
@@ -1029,26 +1025,6 @@ export default function CompanyDetailPage() {
                       </div>
                     </div>
                   )}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
-                    {company.parcelsPerWeek !== undefined && company.parcelsPerWeek !== null && (
-                      <div className="bg-gradient-to-br from-slate-50 to-slate-100 rounded-xl p-4 border border-slate-200">
-                        <p className="text-xs text-slate-500 mb-1">Parcels / Week</p>
-                        <p className="text-2xl font-bold text-slate-900">{company.parcelsPerWeek.toLocaleString("en-GB")}</p>
-                      </div>
-                    )}
-                    {company.marginPerShipment !== undefined && company.marginPerShipment !== null && (
-                      <div className="bg-gradient-to-br from-slate-50 to-slate-100 rounded-xl p-4 border border-slate-200">
-                        <p className="text-xs text-slate-500 mb-1">Margin / Shipment</p>
-                        <p className="text-2xl font-bold text-slate-900">£{parseFloat(company.marginPerShipment.toString()).toFixed(2)}</p>
-                      </div>
-                    )}
-                    {company.totalWeeklyMargin !== undefined && company.totalWeeklyMargin !== null && (
-                      <div className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-xl p-4 border border-green-200">
-                        <p className="text-xs text-green-600 mb-1">Weekly Margin</p>
-                        <p className="text-2xl font-bold text-green-700">£{parseFloat(company.totalWeeklyMargin.toString()).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-                      </div>
-                    )}
-                  </div>
                   {company.competitorPricing && (
                     <div>
                       <p className="text-xs text-slate-400 font-medium mb-2">Competitor Pricing</p>

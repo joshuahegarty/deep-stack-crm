@@ -131,9 +131,6 @@ model Company {
   ecommercePlatforms    String[]       @default([])  // e.g. ["Shopify", "Amazon", "eBay"]
   // Shipping profile
   currentCouriers       String[]       @default([])  // e.g. ["Royal Mail", "DPD", "DHL"]
-  parcelsPerWeek        Int?
-  marginPerShipment     Decimal?       @db.Decimal(10, 2)
-  totalWeeklyMargin     Decimal?       @db.Decimal(10, 2)
   competitorPricing     String?        // Free text field
   //
   createdAt             DateTime       @default(now())
@@ -241,6 +238,10 @@ model Deal {
   value             Decimal?      @db.Decimal(12, 2)
   weeklyRevenue     Decimal?      @db.Decimal(12, 2)
   weeklyMargin      Decimal?      @db.Decimal(12, 2)
+  parcelsPerWeek    Int?
+  marginPerShipment Decimal?      @db.Decimal(10, 2)
+  googleFolderUrl   String?
+  offerNotes        String?       // Notes about what we've offered the customer
   currency          String        @default("GBP")
   probability       Int?          @default(50)
   expectedCloseDate DateTime?

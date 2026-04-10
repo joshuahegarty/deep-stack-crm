@@ -5,13 +5,24 @@ import { useRouter, useParams } from "next/navigation";
 import PageHeader from "@/components/page-header";
 import Badge from "@/components/badge";
 import {
-  ChevronLeft, Building2, DollarSign, Target, Package, TrendingUp,
-  Globe, Phone, Mail, ExternalLink, Clock, ArrowRight, AlertTriangle,
+  ChevronLeft, Building2, DollarSign, Target, Package,
+  Globe, Phone, Mail, ExternalLink, Clock, ArrowRight,
   CheckCircle2, XCircle, HelpCircle
 } from "lucide-react";
 import { format, formatDistanceToNow } from "date-fns";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
+
+interface CompanyContact {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email?: string;
+  mobile?: string;
+  directPhone?: string;
+  jobTitle?: string;
+  isPrimaryContact?: boolean;
+}
 
 interface Company {
   id: string;
@@ -27,10 +38,19 @@ interface Company {
   source?: string;
   ecommercePlatforms?: string[];
   currentCouriers?: string[];
-  parcelsPerWeek?: number;
-  marginPerShipment?: string | number;
-  totalWeeklyMargin?: string | number;
   competitorPricing?: string;
+  contacts?: CompanyContact[];
+}
+
+interface DealActivity {
+  id: string;
+  type: string;
+  subject: string;
+  description?: string | null;
+  dueDate?: string | null;
+  completedAt?: string | null;
+  createdAt: string;
+  owner?: { id: string; name: string } | null;
 }
 
 interface Deal {
@@ -39,6 +59,10 @@ interface Deal {
   value?: number;
   weeklyRevenue?: number;
   weeklyMargin?: number;
+  parcelsPerWeek?: number;
+  marginPerShipment?: number;
+  googleFolderUrl?: string | null;
+  offerNotes?: string | null;
   currency: string;
   probability?: number;
   expectedCloseDate?: string;
@@ -50,6 +74,7 @@ interface Deal {
   company?: Company | null;
   owner: { name: string };
   createdAt: string;
+  activities?: DealActivity[];
 }
 
 interface PipelineStage {
@@ -116,6 +141,8 @@ export default function DealDetailPage() {
           value: dealData.value ? parseFloat(String(dealData.value)) : undefined,
           weeklyRevenue: dealData.weeklyRevenue ? parseFloat(String(dealData.weeklyRevenue)) : undefined,
           weeklyMargin: dealData.weeklyMargin ? parseFloat(String(dealData.weeklyMargin)) : undefined,
+          parcelsPerWeek: dealData.parcelsPerWeek ?? undefined,
+          marginPerShipment: dealData.marginPerShipment ? parseFloat(String(dealData.marginPerShipment)) : undefined,
         });
         setStages(stagesData);
       } catch (err) {
@@ -398,6 +425,42 @@ export default function DealDetailPage() {
                     </div>
                   )}
 
+                  {(deal.parcelsPerWeek !== undefined || deal.marginPerShipment !== undefined) && (
+                    <div className="flex items-start gap-3">
+                      <Package className="w-5 h-5 text-slate-400 mt-0.5 flex-shrink-0" />
+                      <div>
+                        <p className="text-sm text-slate-600">Volume</p>
+                        <p className="text-base font-medium text-slate-900">
+                          {deal.parcelsPerWeek !== undefined
+                            ? `${deal.parcelsPerWeek.toLocaleString("en-GB")} parcels/wk`
+                            : "—"}
+                          {deal.marginPerShipment !== undefined && (
+                            <span className="text-sm text-slate-500 ml-2">
+                              · £{Number(deal.marginPerShipment).toFixed(2)} margin/parcel
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {deal.googleFolderUrl && (
+                    <div className="flex items-start gap-3">
+                      <ExternalLink className="w-5 h-5 text-slate-400 mt-0.5 flex-shrink-0" />
+                      <div>
+                        <p className="text-sm text-slate-600">Google Folder</p>
+                        <a
+                          href={deal.googleFolderUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-sm text-indigo-600 hover:text-indigo-700 font-medium break-all"
+                        >
+                          {deal.googleFolderUrl}
+                        </a>
+                      </div>
+                    </div>
+                  )}
+
                   <div className="flex items-start gap-3">
                     <Target className="w-5 h-5 text-slate-400 mt-0.5 flex-shrink-0" />
                     <div>
@@ -477,12 +540,21 @@ export default function DealDetailPage() {
               </div>
             </div>
 
+            {deal.offerNotes && (
+              <div className="mt-8 pt-8 border-t border-slate-200">
+                <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wide mb-3">
+                  What We&apos;ve Offered
+                </h3>
+                <p className="text-slate-700 whitespace-pre-wrap">{deal.offerNotes}</p>
+              </div>
+            )}
+
             {deal.description && (
               <div className="mt-8 pt-8 border-t border-slate-200">
                 <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wide mb-3">
                   Description
                 </h3>
-                <p className="text-slate-700">{deal.description}</p>
+                <p className="text-slate-700 whitespace-pre-wrap">{deal.description}</p>
               </div>
             )}
           </div>
@@ -605,7 +677,12 @@ export default function DealDetailPage() {
                   <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Details</h4>
                   <div className="space-y-2.5">
                     <div>
-                      <p className="text-base font-semibold text-slate-900">{deal.company.name}</p>
+                      <button
+                        onClick={() => router.push(`/companies/${deal.company!.id}`)}
+                        className="text-base font-semibold text-indigo-600 hover:text-indigo-700 text-left"
+                      >
+                        {deal.company.name}
+                      </button>
                       {deal.company.tradingName && deal.company.tradingName !== deal.company.name && (
                         <p className="text-sm text-slate-500">t/a {deal.company.tradingName}</p>
                       )}
@@ -696,39 +773,10 @@ export default function DealDetailPage() {
                   </div>
                 </div>
 
-                {/* Shipping Profile */}
+                {/* Current Couriers */}
                 <div>
-                  <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Shipping Profile</h4>
+                  <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Shipping</h4>
                   <div className="space-y-2.5">
-                    {deal.company.parcelsPerWeek && deal.company.parcelsPerWeek > 0 ? (
-                      <div className="flex items-center gap-2">
-                        <Package className="w-4 h-4 text-blue-500" />
-                        <span className="text-sm font-medium text-slate-900">
-                          {deal.company.parcelsPerWeek.toLocaleString("en-GB")} parcels/wk
-                        </span>
-                      </div>
-                    ) : (
-                      <p className="text-sm text-slate-400 italic">No volume data</p>
-                    )}
-
-                    {deal.company.marginPerShipment && parseFloat(String(deal.company.marginPerShipment)) > 0 && (
-                      <div className="flex items-center gap-2">
-                        <TrendingUp className="w-4 h-4 text-green-500" />
-                        <span className="text-sm text-slate-900">
-                          £{parseFloat(String(deal.company.marginPerShipment)).toFixed(2)} margin/parcel
-                        </span>
-                      </div>
-                    )}
-
-                    {deal.company.totalWeeklyMargin && parseFloat(String(deal.company.totalWeeklyMargin)) > 0 && (
-                      <div className="p-2.5 bg-green-50 border border-green-100 rounded-lg">
-                        <p className="text-xs text-green-600 mb-0.5">Weekly Margin</p>
-                        <p className="text-lg font-bold text-green-700">
-                          £{parseFloat(String(deal.company.totalWeeklyMargin)).toLocaleString("en-GB", { maximumFractionDigits: 0 })}
-                        </p>
-                      </div>
-                    )}
-
                     {deal.company.currentCouriers && deal.company.currentCouriers.length > 0 && (
                       <div>
                         <p className="text-xs text-slate-500 mb-1.5">Current Couriers</p>
@@ -765,14 +813,100 @@ export default function DealDetailPage() {
             </div>
           )}
 
+          {/* All Contacts Section */}
+          {deal.company && deal.company.contacts && deal.company.contacts.length > 0 && (
+            <div className="bg-white rounded-lg border border-slate-200 p-8 mb-6">
+              <h3 className="text-lg font-semibold text-slate-900 mb-4 flex items-center gap-2">
+                <Phone className="w-5 h-5 text-slate-400" />
+                Contacts ({deal.company.contacts.length})
+              </h3>
+              <div className="divide-y divide-slate-100">
+                {deal.company.contacts.map((c) => (
+                  <div key={c.id} className="py-3 flex items-start justify-between gap-4 first:pt-0 last:pb-0">
+                    <div className="min-w-0 flex-1">
+                      <button
+                        onClick={() => router.push(`/contacts/${c.id}`)}
+                        className="text-sm font-semibold text-indigo-600 hover:text-indigo-700 text-left"
+                      >
+                        {c.firstName} {c.lastName}
+                        {c.isPrimaryContact && (
+                          <span className="ml-2 text-xs px-1.5 py-0.5 rounded bg-green-50 text-green-700 border border-green-100">
+                            Primary
+                          </span>
+                        )}
+                      </button>
+                      {c.jobTitle && (
+                        <p className="text-xs text-slate-500 mt-0.5">{c.jobTitle}</p>
+                      )}
+                    </div>
+                    <div className="flex flex-col items-end gap-1 text-xs">
+                      {c.email && (
+                        <a href={`mailto:${c.email}`} className="flex items-center gap-1 text-indigo-600 hover:text-indigo-700">
+                          <Mail className="w-3.5 h-3.5" />
+                          {c.email}
+                        </a>
+                      )}
+                      {(c.mobile || c.directPhone) && (
+                        <a href={`tel:${c.mobile || c.directPhone}`} className="flex items-center gap-1 text-indigo-600 hover:text-indigo-700">
+                          <Phone className="w-3.5 h-3.5" />
+                          {c.mobile || c.directPhone}
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Activities Section */}
           <div className="bg-white rounded-lg border border-slate-200 p-8">
-            <h3 className="text-lg font-semibold text-slate-900 mb-4">
-              Activities
-            </h3>
-            <p className="text-slate-600 text-center py-8">
-              No activities yet
-            </p>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold text-slate-900 flex items-center gap-2">
+                <Clock className="w-5 h-5 text-slate-400" />
+                Activities
+              </h3>
+              {deal.activities && deal.activities.length > 0 && (
+                <p className="text-xs text-slate-500">
+                  Last contact: {formatDistanceToNow(
+                    new Date(
+                      deal.activities.reduce((latest, a) => {
+                        const t = new Date(a.completedAt || a.createdAt).getTime();
+                        return t > latest ? t : latest;
+                      }, 0)
+                    ),
+                    { addSuffix: true }
+                  )}
+                </p>
+              )}
+            </div>
+            {!deal.activities || deal.activities.length === 0 ? (
+              <p className="text-slate-500 text-center py-8 text-sm">No activities yet</p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {deal.activities.map((a) => (
+                  <div key={a.id} className="py-3 first:pt-0 last:pb-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">
+                          {a.type}
+                        </span>
+                        <p className="text-sm font-medium text-slate-900 truncate">{a.subject}</p>
+                      </div>
+                      <p className="text-xs text-slate-500 flex-shrink-0">
+                        {format(new Date(a.completedAt || a.createdAt), "dd MMM yyyy")}
+                      </p>
+                    </div>
+                    {a.description && (
+                      <p className="text-sm text-slate-600 mt-1 whitespace-pre-wrap">{a.description}</p>
+                    )}
+                    {a.owner && (
+                      <p className="text-xs text-slate-400 mt-1">by {a.owner.name}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>

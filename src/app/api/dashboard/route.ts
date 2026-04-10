@@ -30,7 +30,6 @@ export async function GET(request: NextRequest) {
               source: true,
               mainEmail: true,
               mainPhone: true,
-              totalWeeklyMargin: true,
             },
           },
           owner: { select: { id: true, name: true } },

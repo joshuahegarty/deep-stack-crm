@@ -70,9 +70,6 @@ interface FormData {
   vatNumber: string;
   ecommercePlatforms: string[];
   currentCouriers: string[];
-  parcelsPerWeek: string;
-  marginPerShipment: string;
-  totalWeeklyMargin: string;
   competitorPricing: string;
   tags: string[];
 }
@@ -386,9 +383,6 @@ export default function NewCompanyPage() {
     vatNumber: "",
     ecommercePlatforms: [],
     currentCouriers: [],
-    parcelsPerWeek: "",
-    marginPerShipment: "",
-    totalWeeklyMargin: "",
     competitorPricing: "",
     tags: [],
   });
@@ -502,11 +496,6 @@ export default function NewCompanyPage() {
           payload[key] = value.trim();
         }
       }
-      // Convert numeric string fields to numbers
-      if (payload.parcelsPerWeek) payload.parcelsPerWeek = parseInt(String(payload.parcelsPerWeek));
-      if (payload.marginPerShipment) payload.marginPerShipment = parseFloat(String(payload.marginPerShipment));
-      if (payload.totalWeeklyMargin) payload.totalWeeklyMargin = parseFloat(String(payload.totalWeeklyMargin));
-
       const res = await fetch("/api/companies", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1009,7 +998,7 @@ export default function NewCompanyPage() {
                 onChange={(tags) => {
                   // Auto-add matching courier names when a tag is added
                   const newTags = tags.filter((t) => !formData.tags.includes(t));
-                  let updatedCouriers = [...formData.currentCouriers];
+                  const updatedCouriers = [...formData.currentCouriers];
                   for (const tag of newTags) {
                     const matchedCourier = COURIER_OPTIONS.find(
                       (c) => c.toLowerCase() === tag.toLowerCase()
@@ -1047,52 +1036,6 @@ export default function NewCompanyPage() {
                     }
                     placeholder="Select couriers..."
                   />
-
-                  <div className="grid grid-cols-3 gap-6">
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">
-                        Parcels Per Week
-                      </label>
-                      <input
-                        type="number"
-                        name="parcelsPerWeek"
-                        value={formData.parcelsPerWeek}
-                        onChange={handleChange}
-                        min="0"
-                        className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">
-                        Margin Per Shipment (£)
-                      </label>
-                      <input
-                        type="number"
-                        name="marginPerShipment"
-                        value={formData.marginPerShipment}
-                        onChange={handleChange}
-                        min="0"
-                        step="0.01"
-                        className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">
-                        Total Weekly Margin (£)
-                      </label>
-                      <input
-                        type="number"
-                        name="totalWeeklyMargin"
-                        value={formData.totalWeeklyMargin}
-                        onChange={handleChange}
-                        min="0"
-                        step="0.01"
-                        className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
-                      />
-                    </div>
-                  </div>
 
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-2">

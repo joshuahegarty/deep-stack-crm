@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import PageHeader from "@/components/page-header";
-import { Plus, GripVertical, Building2, ChevronLeft, ChevronRight, Package, TrendingUp, X, Pencil, Save, Loader2 } from "lucide-react";
+import { Plus, GripVertical, Building2, ChevronLeft, ChevronRight, X, Pencil, Save, Loader2 } from "lucide-react";
 
 interface Company {
   id: string;
@@ -12,14 +12,11 @@ interface Company {
   industry?: string;
   leadPriority?: string;
   ecommercePlatforms?: string[];
-  parcelsPerWeek?: number;
-  totalWeeklyMargin?: string | number;
   size?: string;
   mainPhone?: string;
   mainEmail?: string;
   website?: string;
   currentCouriers?: string[];
-  marginPerShipment?: string | number;
   competitorPricing?: string;
   source?: string;
 }
@@ -275,9 +272,6 @@ export default function DealsPage() {
     setCompanyForm({
       name: c.name || "",
       leadPriority: c.leadPriority || "",
-      parcelsPerWeek: c.parcelsPerWeek || 0,
-      totalWeeklyMargin: c.totalWeeklyMargin ? parseFloat(String(c.totalWeeklyMargin)) : 0,
-      marginPerShipment: c.marginPerShipment ? parseFloat(String(c.marginPerShipment)) : 0,
       ecommercePlatforms: c.ecommercePlatforms || [],
       currentCouriers: c.currentCouriers || [],
       mainPhone: c.mainPhone || "",
@@ -304,9 +298,6 @@ export default function DealsPage() {
           ...editingCompany,
           name: companyForm.name as string,
           leadPriority: companyForm.leadPriority as string,
-          parcelsPerWeek: companyForm.parcelsPerWeek as number,
-          totalWeeklyMargin: companyForm.totalWeeklyMargin as number,
-          marginPerShipment: companyForm.marginPerShipment as number,
           ecommercePlatforms: companyForm.ecommercePlatforms as string[],
           currentCouriers: companyForm.currentCouriers as string[],
           mainPhone: companyForm.mainPhone as string,
@@ -557,18 +548,6 @@ export default function DealsPage() {
                                     {deal.company.ecommercePlatforms.length > 2 && ` +${deal.company.ecommercePlatforms.length - 2}`}
                                   </span>
                                 )}
-                                {deal.company.parcelsPerWeek && deal.company.parcelsPerWeek > 0 && (
-                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-600 border border-blue-100 flex items-center gap-0.5">
-                                    <Package className="w-2.5 h-2.5" />
-                                    {deal.company.parcelsPerWeek.toLocaleString("en-GB")}/wk
-                                  </span>
-                                )}
-                                {deal.company.totalWeeklyMargin && parseFloat(String(deal.company.totalWeeklyMargin)) > 0 && (
-                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-green-50 text-green-600 border border-green-100 flex items-center gap-0.5">
-                                    <TrendingUp className="w-2.5 h-2.5" />
-                                    £{parseFloat(String(deal.company.totalWeeklyMargin)).toLocaleString("en-GB", { maximumFractionDigits: 0 })}/wk
-                                  </span>
-                                )}
                               </div>
                             </div>
                           )}
@@ -755,44 +734,6 @@ export default function DealsPage() {
                   <option value="LinkedIn">LinkedIn</option>
                   <option value="Cold Outreach">Cold Outreach</option>
                 </select>
-              </div>
-
-              <hr className="border-slate-200" />
-
-              {/* Shipping Stats */}
-              <h4 className="text-sm font-semibold text-slate-800">Shipping Profile</h4>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Parcels/Week</label>
-                  <input
-                    type="number"
-                    value={companyForm.parcelsPerWeek as number}
-                    onChange={(e) => setCompanyForm({ ...companyForm, parcelsPerWeek: parseInt(e.target.value) || 0 })}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Margin/Shipment (£)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={companyForm.marginPerShipment as number}
-                    onChange={(e) => setCompanyForm({ ...companyForm, marginPerShipment: parseFloat(e.target.value) || 0 })}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Total Weekly Margin (£)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  value={companyForm.totalWeeklyMargin as number}
-                  onChange={(e) => setCompanyForm({ ...companyForm, totalWeeklyMargin: parseFloat(e.target.value) || 0 })}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
               </div>
 
               <hr className="border-slate-200" />

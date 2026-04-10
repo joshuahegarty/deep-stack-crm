@@ -20,8 +20,6 @@ interface CompanyResult {
   status?: string;
   leadPriority?: string;
   ecommercePlatforms?: string[];
-  parcelsPerWeek?: number;
-  totalWeeklyMargin?: number;
 }
 
 function NewDealForm() {
@@ -45,6 +43,10 @@ function NewDealForm() {
     value: "",
     weeklyRevenue: "",
     weeklyMargin: "",
+    parcelsPerWeek: "",
+    marginPerShipment: "",
+    googleFolderUrl: "",
+    offerNotes: "",
     currency: "GBP",
     probability: "50",
     expectedCloseDate: "",
@@ -90,8 +92,6 @@ function NewDealForm() {
               status: company.status,
               leadPriority: company.leadPriority,
               ecommercePlatforms: company.ecommercePlatforms,
-              parcelsPerWeek: company.parcelsPerWeek,
-              totalWeeklyMargin: company.totalWeeklyMargin,
             });
           }
         })
@@ -188,6 +188,10 @@ function NewDealForm() {
         value: formData.value ? parseFloat(formData.value) : undefined,
         weeklyRevenue: formData.weeklyRevenue ? parseFloat(formData.weeklyRevenue) : undefined,
         weeklyMargin: formData.weeklyMargin ? parseFloat(formData.weeklyMargin) : undefined,
+        parcelsPerWeek: formData.parcelsPerWeek ? parseInt(formData.parcelsPerWeek) : undefined,
+        marginPerShipment: formData.marginPerShipment ? parseFloat(formData.marginPerShipment) : undefined,
+        googleFolderUrl: formData.googleFolderUrl || undefined,
+        offerNotes: formData.offerNotes || undefined,
         probability: formData.probability ? parseInt(formData.probability) : undefined,
         expectedCloseDate: formData.expectedCloseDate
           ? new Date(formData.expectedCloseDate).toISOString()
@@ -342,14 +346,6 @@ function NewDealForm() {
                               </span>
                             )}
                           </div>
-                          {company.parcelsPerWeek && (
-                            <p className="text-xs text-slate-400 mt-0.5">
-                              {company.parcelsPerWeek.toLocaleString("en-GB")} parcels/wk
-                              {company.totalWeeklyMargin
-                                ? ` · £${parseFloat(String(company.totalWeeklyMargin)).toLocaleString("en-GB", { maximumFractionDigits: 0 })} margin/wk`
-                                : ""}
-                            </p>
-                          )}
                         </button>
                       ))}
                     </div>
@@ -425,6 +421,53 @@ function NewDealForm() {
               </div>
             </div>
 
+            <div className="grid grid-cols-2 gap-6 mb-6">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-2">
+                  Parcels per Week
+                </label>
+                <input
+                  type="number"
+                  name="parcelsPerWeek"
+                  value={formData.parcelsPerWeek}
+                  onChange={handleChange}
+                  placeholder="e.g. 500"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-2">
+                  Margin per Shipment
+                </label>
+                <div className="flex items-center gap-2">
+                  <span className="text-slate-600">£</span>
+                  <input
+                    type="number"
+                    name="marginPerShipment"
+                    value={formData.marginPerShipment}
+                    onChange={handleChange}
+                    step="0.01"
+                    placeholder="per parcel"
+                    className="flex-1 px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="mb-6">
+              <label className="block text-sm font-medium text-slate-700 mb-2">
+                Google Folder URL
+              </label>
+              <input
+                type="url"
+                name="googleFolderUrl"
+                value={formData.googleFolderUrl}
+                onChange={handleChange}
+                placeholder="https://drive.google.com/..."
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              />
+            </div>
+
             <div className="mb-6">
               <label className="block text-sm font-medium text-slate-700 mb-2">
                 Pipeline Stage *
@@ -458,6 +501,20 @@ function NewDealForm() {
               />
             </div>
 
+            <div className="mb-6">
+              <label className="block text-sm font-medium text-slate-700 mb-2">
+                Notes about what we&apos;ve offered
+              </label>
+              <textarea
+                name="offerNotes"
+                value={formData.offerNotes}
+                onChange={handleChange}
+                rows={3}
+                placeholder="Pricing, SLAs, sweeteners etc."
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              />
+            </div>
+
             <div className="mb-8">
               <label className="block text-sm font-medium text-slate-700 mb-2">
                 Description
@@ -466,7 +523,7 @@ function NewDealForm() {
                 name="description"
                 value={formData.description}
                 onChange={handleChange}
-                rows={4}
+                rows={3}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600"
               />
             </div>

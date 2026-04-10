@@ -11,10 +11,19 @@ export async function GET(
       where: { id },
       include: {
         stage: true,
-        company: true,
+        company: {
+          include: {
+            contacts: {
+              orderBy: [{ isPrimaryContact: "desc" }, { lastName: "asc" }],
+            },
+          },
+        },
         contacts: true,
         owner: true,
-        activities: true,
+        activities: {
+          orderBy: { createdAt: "desc" },
+          include: { owner: { select: { id: true, name: true } } },
+        },
         notes: true,
       },
     });
@@ -46,6 +55,10 @@ export async function PUT(
       value,
       weeklyRevenue,
       weeklyMargin,
+      parcelsPerWeek,
+      marginPerShipment,
+      googleFolderUrl,
+      offerNotes,
       currency,
       probability,
       expectedCloseDate,
@@ -63,6 +76,18 @@ export async function PUT(
         ...(value !== undefined && { value }),
         ...(weeklyRevenue !== undefined && { weeklyRevenue }),
         ...(weeklyMargin !== undefined && { weeklyMargin }),
+        ...(parcelsPerWeek !== undefined && {
+          parcelsPerWeek: parcelsPerWeek === null || parcelsPerWeek === ""
+            ? null
+            : parseInt(String(parcelsPerWeek)),
+        }),
+        ...(marginPerShipment !== undefined && {
+          marginPerShipment: marginPerShipment === null || marginPerShipment === ""
+            ? null
+            : parseFloat(String(marginPerShipment)),
+        }),
+        ...(googleFolderUrl !== undefined && { googleFolderUrl: googleFolderUrl || null }),
+        ...(offerNotes !== undefined && { offerNotes: offerNotes || null }),
         ...(currency && { currency }),
         ...(probability !== undefined && { probability }),
         ...(expectedCloseDate && {
@@ -81,10 +106,19 @@ export async function PUT(
       },
       include: {
         stage: true,
-        company: true,
+        company: {
+          include: {
+            contacts: {
+              orderBy: [{ isPrimaryContact: "desc" }, { lastName: "asc" }],
+            },
+          },
+        },
         contacts: true,
         owner: true,
-        activities: true,
+        activities: {
+          orderBy: { createdAt: "desc" },
+          include: { owner: { select: { id: true, name: true } } },
+        },
         notes: true,
       },
     });

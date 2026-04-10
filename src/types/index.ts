@@ -68,9 +68,6 @@ export interface Company {
   description?: string;
   ecommercePlatforms: string[];
   currentCouriers: string[];
-  parcelsPerWeek?: number;
-  marginPerShipment?: number;
-  totalWeeklyMargin?: number;
   competitorPricing?: string;
   ownerId: string;
   createdAt: string;
@@ -100,6 +97,12 @@ export interface Deal {
   id: string;
   title: string;
   value?: number;
+  weeklyRevenue?: number;
+  weeklyMargin?: number;
+  parcelsPerWeek?: number;
+  marginPerShipment?: number;
+  googleFolderUrl?: string;
+  offerNotes?: string;
   currency: string;
   probability?: number;
   expectedCloseDate?: string;

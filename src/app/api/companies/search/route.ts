@@ -27,8 +27,6 @@ export async function GET(request: NextRequest) {
         size: true,
         leadPriority: true,
         ecommercePlatforms: true,
-        parcelsPerWeek: true,
-        totalWeeklyMargin: true,
         mainPhone: true,
         mainEmail: true,
       },
