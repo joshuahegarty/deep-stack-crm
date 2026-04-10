@@ -814,18 +814,24 @@ export default function Dashboard() {
       .catch(() => {});
   }, []);
 
-  const runGhlSync = async () => {
+  const runGhlSync = async (full: boolean = false) => {
+    if (full && !confirm("Run a FULL import from GHL? This pulls every contact in the location, not just new ones since the last sync.")) {
+      return;
+    }
     setGhlSyncing(true);
     setGhlToast(null);
     try {
-      const res = await fetch("/api/integrations/ghl/sync", { method: "POST" });
+      const url = full
+        ? "/api/integrations/ghl/sync?full=true"
+        : "/api/integrations/ghl/sync";
+      const res = await fetch(url, { method: "POST" });
       const data = await res.json();
       if (res.ok && data.result?.ok) {
         setGhlStatus(data.status);
         const r = data.result;
         setGhlToast({
           tone: "success",
-          message: `GHL sync complete — ${r.created} new, ${r.skipped} duplicates, ${r.fetched} fetched.`,
+          message: `GHL ${full ? "full import" : "sync"} complete — ${r.created} new, ${r.skipped} duplicates, ${r.fetched} fetched.`,
         });
       } else {
         const errMsg = data.result?.errors?.[0] || data.error || "GHL sync failed";
@@ -838,7 +844,7 @@ export default function Dashboard() {
       });
     } finally {
       setGhlSyncing(false);
-      setTimeout(() => setGhlToast(null), 6000);
+      setTimeout(() => setGhlToast(null), 8000);
     }
   };
 
@@ -894,7 +900,16 @@ export default function Dashboard() {
         action={
           <div className="flex items-center gap-3">
             <button
-              onClick={runGhlSync}
+              onClick={() => runGhlSync(true)}
+              disabled={ghlSyncing}
+              title="Run a full import — pulls every GHL contact, not just new ones"
+              className="flex items-center gap-2 px-3.5 py-2 rounded-xl border bg-amber-50 border-amber-200 hover:bg-amber-100 transition-colors disabled:opacity-60 disabled:cursor-wait"
+            >
+              <Download className="w-4 h-4 text-amber-600" />
+              <span className="text-sm font-semibold text-amber-700">Full Import</span>
+            </button>
+            <button
+              onClick={() => runGhlSync(false)}
               disabled={ghlSyncing}
               title={
                 ghlStatus?.lastSyncAt

@@ -92,6 +92,29 @@ async function getDefaultOwnerId(): Promise<string> {
   return anyUser.id;
 }
 
+async function getInboundStageId(): Promise<string> {
+  // Prefer an explicitly-named Inbound stage, then the default stage,
+  // then the lowest-order stage as a last resort.
+  const byName = await prisma.pipelineStage.findFirst({
+    where: { name: { contains: "Inbound", mode: "insensitive" } },
+    orderBy: { order: "asc" },
+  });
+  if (byName) return byName.id;
+
+  const defaultStage = await prisma.pipelineStage.findFirst({
+    where: { isDefault: true },
+  });
+  if (defaultStage) return defaultStage.id;
+
+  const firstStage = await prisma.pipelineStage.findFirst({
+    orderBy: { order: "asc" },
+  });
+  if (!firstStage) {
+    throw new Error("No pipeline stages exist — cannot create a deal for a new GHL lead.");
+  }
+  return firstStage.id;
+}
+
 async function findOrCreateCompany(
   contact: GhlContact,
   ownerId: string
@@ -126,7 +149,8 @@ async function findOrCreateCompany(
  */
 async function ingestContact(
   contact: GhlContact,
-  ownerId: string
+  ownerId: string,
+  inboundStageId: string
 ): Promise<"created" | "skipped"> {
   const email = contact.email?.trim().toLowerCase();
 
@@ -169,6 +193,21 @@ async function ingestContact(
     },
   });
 
+  // Create a Deal in the Inbound Leads stage so the new lead shows up in
+  // the sales pipeline immediately.
+  const company = await prisma.company.findUnique({ where: { id: companyId } });
+  const dealTitle = `${company?.name || "New Lead"} — ${firstName} ${lastName}`.trim();
+  const newDeal = await prisma.deal.create({
+    data: {
+      title: dealTitle,
+      stageId: inboundStageId,
+      ownerId,
+      companyId,
+      description: `Auto-created from GHL lead${contact.source ? ` (source: ${contact.source})` : ""}.`,
+      contacts: { connect: { id: newContact.id } },
+    },
+  });
+
   // Log arrival as an activity so it shows up on the timeline
   await prisma.activity.create({
     data: {
@@ -178,6 +217,7 @@ async function ingestContact(
       ownerId,
       contactId: newContact.id,
       companyId,
+      dealId: newDeal.id,
     },
   });
 
@@ -185,9 +225,14 @@ async function ingestContact(
 }
 
 /**
- * Run a full sync. Safe to call from an API route or a cron.
+ * Run a sync. Safe to call from an API route or a cron.
+ *
+ * @param opts.fullSync If true, ignore lastSyncAt and fetch every contact
+ *   in the GHL location. Use this for the initial backfill.
  */
-export async function runGhlSync(): Promise<SyncResult> {
+export async function runGhlSync(
+  opts: { fullSync?: boolean } = {}
+): Promise<SyncResult> {
   const result: SyncResult = {
     ok: true,
     fetched: 0,
@@ -206,12 +251,14 @@ export async function runGhlSync(): Promise<SyncResult> {
 
   try {
     const ownerId = await getDefaultOwnerId();
-    const contacts = await fetchGhlContactsSince(state.lastSyncAt);
+    const inboundStageId = await getInboundStageId();
+    const since = opts.fullSync ? null : state.lastSyncAt;
+    const contacts = await fetchGhlContactsSince(since);
     result.fetched = contacts.length;
 
     for (const ghlContact of contacts) {
       try {
-        const outcome = await ingestContact(ghlContact, ownerId);
+        const outcome = await ingestContact(ghlContact, ownerId, inboundStageId);
         if (outcome === "created") result.created++;
         else result.skipped++;
       } catch (err) {

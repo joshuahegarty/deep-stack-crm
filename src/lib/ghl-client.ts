@@ -95,48 +95,73 @@ async function fetchV2(
   apiKey: string,
   locationId: string
 ): Promise<GhlContact[]> {
-  // v2 uses the /contacts/search endpoint with a JSON body.
+  // v2 uses the /contacts/search endpoint with a JSON body and cursor-based
+  // pagination via searchAfter. We keep paging until we get an empty page or
+  // hit the advertised `total`.
   // See: https://highlevel.stoplight.io/docs/integrations/dbc85e4e82d17-search-contacts
-  const body: Record<string, unknown> = {
-    locationId,
-    pageLimit: 100,
-  };
+  const all: GhlContact[] = [];
+  let searchAfter: unknown[] | undefined;
+  const pageLimit = 100;
+  const maxPages = 50; // 50 * 100 = 5,000 contacts hard cap
 
-  if (since) {
-    // Filter by dateUpdated >= since so we pick up both new and edited contacts
-    body.filters = [
-      {
-        field: "dateUpdated",
-        operator: "range",
-        value: {
-          gte: since.toISOString(),
+  for (let page = 0; page < maxPages; page++) {
+    const body: Record<string, unknown> = {
+      locationId,
+      pageLimit,
+      sort: [{ field: "dateUpdated", direction: "desc" }],
+    };
+
+    if (since) {
+      body.filters = [
+        {
+          field: "dateUpdated",
+          operator: "range",
+          value: { gte: since.toISOString() },
         },
+      ];
+    }
+
+    if (searchAfter) body.searchAfter = searchAfter;
+
+    const res = await fetch(`${V2_BASE}/contacts/search`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        Version: V2_VERSION_HEADER,
       },
-    ];
-    body.sort = [{ field: "dateUpdated", direction: "desc" }];
-  } else {
-    body.sort = [{ field: "dateUpdated", direction: "desc" }];
+      body: JSON.stringify(body),
+      cache: "no-store",
+    });
+
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      throw new Error(`GHL v2 error ${res.status}: ${text.slice(0, 400)}`);
+    }
+
+    const data = (await res.json()) as {
+      contacts?: GhlContact[];
+      total?: number;
+    } & Record<string, unknown>;
+
+    const contacts = Array.isArray(data.contacts) ? data.contacts : [];
+    if (contacts.length === 0) break;
+    all.push(...contacts);
+
+    // If we got fewer than a full page, we're done.
+    if (contacts.length < pageLimit) break;
+
+    // Use the last contact's dateUpdated + id as the next cursor.
+    const last = contacts[contacts.length - 1] as GhlContact & { dateUpdated?: string };
+    if (!last?.dateUpdated || !last?.id) break;
+    searchAfter = [last.dateUpdated, last.id];
+
+    // Safety: stop if we've already fetched everything.
+    if (typeof data.total === "number" && all.length >= data.total) break;
   }
 
-  const res = await fetch(`${V2_BASE}/contacts/search`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-      Accept: "application/json",
-      Version: V2_VERSION_HEADER,
-    },
-    body: JSON.stringify(body),
-    cache: "no-store",
-  });
-
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new Error(`GHL v2 error ${res.status}: ${text.slice(0, 400)}`);
-  }
-
-  const data = (await res.json()) as GhlListResponse & { contacts?: GhlContact[] };
-  return Array.isArray(data.contacts) ? data.contacts : [];
+  return all;
 }
 
 /**
