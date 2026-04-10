@@ -1,19 +1,29 @@
 /**
  * GHL → CRM ingestion.
  *
- * Pull new contacts from GHL and create them as Leads in the CRM.
- * Each incoming contact becomes:
- *   1. A Company (auto-created, derived from `companyName` if present,
- *      otherwise from the email domain).
- *   2. A Contact linked to that Company.
+ * We pull OPPORTUNITIES (deals in GHL pipelines) — not raw contacts —
+ * and create matching Deal records in the CRM at the same stage. For each
+ * opportunity we also upsert a Company and a Contact so the deal has
+ * proper relations.
  *
- * Dedup policy: if a contact with the same email already exists, we do NOT
- * create a new record. Instead we log an Activity against the existing
- * contact so the user can see that GHL sent another lead for this person.
+ * Dedup policy:
+ *   • Deals are deduped by Deal.externalId (= GHL opportunity id).
+ *   • Contacts are deduped by email first, then by Contact.externalId (= GHL contact id).
+ *   • Companies are deduped by case-insensitive exact name match.
+ *
+ * Stage mapping: we match the GHL stage name to the CRM pipeline stage name
+ * (case-insensitive). If there is no match, the deal lands in the default
+ * "Inbound / New Lead" stage so nothing is silently lost.
  */
 
 import { prisma } from "@/lib/prisma";
-import { fetchGhlContactsSince, type GhlContact } from "@/lib/ghl-client";
+import {
+  fetchGhlOpportunitiesSince,
+  fetchGhlPipelines,
+  fetchGhlContactById,
+  type GhlContact,
+  type GhlOpportunity,
+} from "@/lib/ghl-client";
 
 export interface SyncResult {
   ok: boolean;
@@ -42,7 +52,10 @@ const FREE_EMAIL_DOMAINS = new Set([
   "protonmail.com",
 ]);
 
-function splitName(contact: GhlContact): { firstName: string; lastName: string } {
+function splitName(
+  contact: Partial<GhlContact> | undefined | null
+): { firstName: string; lastName: string } {
+  if (!contact) return { firstName: "(Unknown)", lastName: "" };
   if (contact.firstName || contact.lastName) {
     return {
       firstName: contact.firstName?.trim() || "(Unknown)",
@@ -62,12 +75,14 @@ function splitName(contact: GhlContact): { firstName: string; lastName: string }
   return { firstName: "(Unknown)", lastName: "" };
 }
 
-function companyNameFromContact(contact: GhlContact): string {
-  if (contact.companyName?.trim()) return contact.companyName.trim();
-  if (contact.email) {
+function companyNameFromContact(
+  contact: Partial<GhlContact> | undefined | null,
+  fallback?: string
+): string {
+  if (contact?.companyName?.trim()) return contact.companyName.trim();
+  if (contact?.email) {
     const domain = contact.email.split("@")[1]?.toLowerCase();
     if (domain && !FREE_EMAIL_DOMAINS.has(domain)) {
-      // Turn "acme-logistics.co.uk" into "Acme Logistics"
       const root = domain.split(".")[0] || domain;
       return root
         .split(/[-_]/)
@@ -75,11 +90,11 @@ function companyNameFromContact(contact: GhlContact): string {
         .join(" ");
     }
   }
+  if (fallback?.trim()) return fallback.trim();
   return "(Unknown Company)";
 }
 
 async function getDefaultOwnerId(): Promise<string> {
-  // Use the first ADMIN as the owner of GHL leads, falling back to any user.
   const admin = await prisma.user.findFirst({
     where: { role: "ADMIN" },
     orderBy: { createdAt: "asc" },
@@ -92,36 +107,55 @@ async function getDefaultOwnerId(): Promise<string> {
   return anyUser.id;
 }
 
-async function getInboundStageId(): Promise<string> {
-  // Prefer an explicitly-named Inbound stage, then the default stage,
-  // then the lowest-order stage as a last resort.
+async function getDefaultStageId(): Promise<string> {
   const byName = await prisma.pipelineStage.findFirst({
     where: { name: { contains: "Inbound", mode: "insensitive" } },
     orderBy: { order: "asc" },
   });
   if (byName) return byName.id;
 
-  const defaultStage = await prisma.pipelineStage.findFirst({
-    where: { isDefault: true },
-  });
+  const defaultStage = await prisma.pipelineStage.findFirst({ where: { isDefault: true } });
   if (defaultStage) return defaultStage.id;
 
-  const firstStage = await prisma.pipelineStage.findFirst({
-    orderBy: { order: "asc" },
-  });
+  const firstStage = await prisma.pipelineStage.findFirst({ orderBy: { order: "asc" } });
   if (!firstStage) {
-    throw new Error("No pipeline stages exist — cannot create a deal for a new GHL lead.");
+    throw new Error("No pipeline stages exist — cannot create deals from GHL opportunities.");
   }
   return firstStage.id;
 }
 
-async function findOrCreateCompany(
-  contact: GhlContact,
-  ownerId: string
-): Promise<string> {
-  const name = companyNameFromContact(contact);
+/**
+ * Build a map of GHL pipelineStageId → CRM PipelineStage.id by matching
+ * on stage name (case-insensitive, whitespace-normalised).
+ * If a GHL stage has no name-matched CRM stage, it will fall back to the default.
+ */
+async function buildStageMap(): Promise<Map<string, string>> {
+  const [ghlPipelines, crmStages] = await Promise.all([
+    fetchGhlPipelines(),
+    prisma.pipelineStage.findMany(),
+  ]);
 
-  // Try matching by exact name (case-insensitive)
+  const normalise = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+  const crmByName = new Map<string, string>();
+  for (const s of crmStages) crmByName.set(normalise(s.name), s.id);
+
+  const map = new Map<string, string>();
+  for (const pipeline of ghlPipelines) {
+    for (const stage of pipeline.stages || []) {
+      const match = crmByName.get(normalise(stage.name));
+      if (match) map.set(stage.id, match);
+    }
+  }
+  return map;
+}
+
+async function findOrCreateCompany(
+  contact: Partial<GhlContact> | null,
+  ownerId: string,
+  fallbackName?: string
+): Promise<string> {
+  const name = companyNameFromContact(contact, fallbackName);
+
   const existing = await prisma.company.findFirst({
     where: { name: { equals: name, mode: "insensitive" } },
   });
@@ -133,89 +167,135 @@ async function findOrCreateCompany(
       ownerId,
       status: "PROSPECT",
       source: "GHL",
-      website: contact.website?.trim() || undefined,
-      city: contact.city?.trim() || undefined,
-      county: contact.state?.trim() || undefined,
-      postcode: contact.postalCode?.trim() || undefined,
-      country: contact.country?.trim() || "United Kingdom",
-      addressLine1: contact.address1?.trim() || undefined,
+      website: contact?.website?.trim() || undefined,
+      city: contact?.city?.trim() || undefined,
+      county: contact?.state?.trim() || undefined,
+      postcode: contact?.postalCode?.trim() || undefined,
+      country: contact?.country?.trim() || "United Kingdom",
+      addressLine1: contact?.address1?.trim() || undefined,
+    },
+  });
+  return created.id;
+}
+
+async function findOrCreateContact(
+  contact: Partial<GhlContact> | null,
+  ghlContactId: string | undefined,
+  companyId: string
+): Promise<string> {
+  const email = contact?.email?.trim().toLowerCase();
+
+  const existing = await prisma.contact.findFirst({
+    where: email
+      ? {
+          OR: [
+            { email: { equals: email, mode: "insensitive" } },
+            ...(ghlContactId ? [{ externalId: ghlContactId }] : []),
+          ],
+        }
+      : ghlContactId
+        ? { externalId: ghlContactId }
+        : { id: "__never__" },
+  });
+  if (existing) {
+    // If the existing contact has no company, link it to this one.
+    if (!existing.companyId) {
+      await prisma.contact.update({
+        where: { id: existing.id },
+        data: { companyId },
+      });
+    }
+    return existing.id;
+  }
+
+  const { firstName, lastName } = splitName(contact);
+  const created = await prisma.contact.create({
+    data: {
+      firstName,
+      lastName,
+      email: email || undefined,
+      mobile: contact?.phone?.trim() || undefined,
+      status: "LEAD",
+      source: "GHL",
+      externalId: ghlContactId || undefined,
+      companyId,
     },
   });
   return created.id;
 }
 
 /**
- * Ingest a single GHL contact. Returns what we did with it.
+ * Ingest a single GHL opportunity. Returns what we did with it.
  */
-async function ingestContact(
-  contact: GhlContact,
+async function ingestOpportunity(
+  opp: GhlOpportunity,
   ownerId: string,
-  inboundStageId: string
-): Promise<"created" | "skipped"> {
-  const email = contact.email?.trim().toLowerCase();
+  defaultStageId: string,
+  stageMap: Map<string, string>
+): Promise<"created" | "updated" | "skipped"> {
+  // Resolve the target CRM stage
+  const mapped = opp.pipelineStageId ? stageMap.get(opp.pipelineStageId) : undefined;
+  const stageId = mapped || defaultStageId;
 
-  // Look for an existing contact by email first, then by GHL external id.
-  const existing = await prisma.contact.findFirst({
-    where: email
-      ? { OR: [{ email: { equals: email, mode: "insensitive" } }, { externalId: contact.id }] }
-      : { externalId: contact.id },
-  });
-
-  if (existing) {
-    // Dedup: log an activity rather than creating anything new.
-    await prisma.activity.create({
-      data: {
-        type: "NOTE",
-        subject: "Duplicate lead received from GHL",
-        description: `GHL sent another lead for this contact on ${new Date().toLocaleDateString("en-GB")}. Original tags: ${(contact.tags || []).join(", ") || "none"}. Source: ${contact.source || "GHL"}.`,
-        ownerId,
-        contactId: existing.id,
-        companyId: existing.companyId || undefined,
-      },
-    });
-    return "skipped";
+  // Resolve contact details — the search endpoint sometimes only gives a contactId
+  let contactInfo: Partial<GhlContact> | null = opp.contact || null;
+  if (!contactInfo && opp.contactId) {
+    contactInfo = await fetchGhlContactById(opp.contactId).catch(() => null);
   }
 
-  // Create Company + Contact
-  const companyId = await findOrCreateCompany(contact, ownerId);
-  const { firstName, lastName } = splitName(contact);
-
-  const newContact = await prisma.contact.create({
-    data: {
-      firstName,
-      lastName,
-      email: email || undefined,
-      mobile: contact.phone?.trim() || undefined,
-      status: "LEAD",
-      source: "GHL",
-      externalId: contact.id,
-      companyId,
-    },
+  // Dedup by opportunity id
+  const existingDeal = await prisma.deal.findFirst({
+    where: { externalId: opp.id },
   });
 
-  // Create a Deal in the Inbound Leads stage so the new lead shows up in
-  // the sales pipeline immediately.
-  const company = await prisma.company.findUnique({ where: { id: companyId } });
-  const dealTitle = `${company?.name || "New Lead"} — ${firstName} ${lastName}`.trim();
+  if (existingDeal) {
+    // Update stage, title and value to reflect GHL's current state
+    await prisma.deal.update({
+      where: { id: existingDeal.id },
+      data: {
+        stageId,
+        title: opp.name?.trim() || existingDeal.title,
+        value: opp.monetaryValue != null ? opp.monetaryValue : existingDeal.value,
+      },
+    });
+    return "updated";
+  }
+
+  const companyId = await findOrCreateCompany(
+    contactInfo,
+    ownerId,
+    opp.name
+  );
+  const contactId = (contactInfo || opp.contactId)
+    ? await findOrCreateContact(contactInfo, opp.contactId, companyId)
+    : null;
+
+  const title =
+    opp.name?.trim() ||
+    (contactInfo ? `${splitName(contactInfo).firstName} ${splitName(contactInfo).lastName}`.trim() : "") ||
+    "GHL Opportunity";
+
   const newDeal = await prisma.deal.create({
     data: {
-      title: dealTitle,
-      stageId: inboundStageId,
+      title,
+      stageId,
       ownerId,
       companyId,
-      description: `Auto-created from GHL lead${contact.source ? ` (source: ${contact.source})` : ""}.`,
-      contacts: { connect: { id: newContact.id } },
+      externalId: opp.id,
+      source: "GHL",
+      value: opp.monetaryValue != null ? opp.monetaryValue : undefined,
+      description: `Imported from GHL${opp.source ? ` (source: ${opp.source})` : ""}.`,
+      contacts: contactId ? { connect: { id: contactId } } : undefined,
     },
   });
 
-  // Log arrival as an activity so it shows up on the timeline
   await prisma.activity.create({
     data: {
       type: "NOTE",
-      subject: "New lead imported from GHL",
-      description: `Lead arrived via GHL${contact.source ? ` (source: ${contact.source})` : ""}.${(contact.tags || []).length ? ` Tags: ${(contact.tags || []).join(", ")}.` : ""}`,
+      subject: "Imported from GHL",
+      description: `Opportunity imported from GHL${opp.source ? ` (source: ${opp.source})` : ""}.`,
       ownerId,
-      contactId: newContact.id,
+      contactId: contactId || undefined,
       companyId,
       dealId: newDeal.id,
     },
@@ -227,7 +307,7 @@ async function ingestContact(
 /**
  * Run a sync. Safe to call from an API route or a cron.
  *
- * @param opts.fullSync If true, ignore lastSyncAt and fetch every contact
+ * @param opts.fullSync If true, ignore lastSyncAt and fetch every opportunity
  *   in the GHL location. Use this for the initial backfill.
  */
 export async function runGhlSync(
@@ -251,19 +331,22 @@ export async function runGhlSync(
 
   try {
     const ownerId = await getDefaultOwnerId();
-    const inboundStageId = await getInboundStageId();
-    const since = opts.fullSync ? null : state.lastSyncAt;
-    const contacts = await fetchGhlContactsSince(since);
-    result.fetched = contacts.length;
+    const defaultStageId = await getDefaultStageId();
+    const stageMap = await buildStageMap();
 
-    for (const ghlContact of contacts) {
+    const since = opts.fullSync ? null : state.lastSyncAt;
+    const opportunities = await fetchGhlOpportunitiesSince(since);
+    result.fetched = opportunities.length;
+
+    for (const opp of opportunities) {
       try {
-        const outcome = await ingestContact(ghlContact, ownerId, inboundStageId);
+        const outcome = await ingestOpportunity(opp, ownerId, defaultStageId, stageMap);
         if (outcome === "created") result.created++;
+        else if (outcome === "updated") result.updated++;
         else result.skipped++;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        result.errors.push(`Contact ${ghlContact.id}: ${msg}`);
+        result.errors.push(`Opportunity ${opp.id}: ${msg}`);
       }
     }
 

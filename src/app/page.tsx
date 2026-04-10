@@ -814,6 +814,46 @@ export default function Dashboard() {
       .catch(() => {});
   }, []);
 
+  const wipeGhlData = async () => {
+    if (!confirm("⚠️ This will PERMANENTLY delete ALL deals, contacts, companies, activities and notes. Users, pipeline stages and tags will be kept. This cannot be undone. Continue?")) {
+      return;
+    }
+    if (!confirm("Are you absolutely sure? Type OK in the next prompt to proceed.")) {
+      return;
+    }
+    const typed = prompt("Type WIPE to confirm:");
+    if (typed !== "WIPE") {
+      setGhlToast({ tone: "error", message: "Wipe cancelled." });
+      setTimeout(() => setGhlToast(null), 5000);
+      return;
+    }
+    setGhlSyncing(true);
+    setGhlToast(null);
+    try {
+      const res = await fetch("/api/integrations/ghl/wipe?confirm=YES", { method: "POST" });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        const d = data.deleted;
+        setGhlToast({
+          tone: "success",
+          message: `Wiped — ${d.deals} deals, ${d.contacts} contacts, ${d.companies} companies, ${d.activities} activities.`,
+        });
+        // Refresh dashboard
+        setTimeout(() => window.location.reload(), 1200);
+      } else {
+        setGhlToast({ tone: "error", message: data.error || "Wipe failed" });
+      }
+    } catch (err) {
+      setGhlToast({
+        tone: "error",
+        message: err instanceof Error ? err.message : "Wipe failed",
+      });
+    } finally {
+      setGhlSyncing(false);
+      setTimeout(() => setGhlToast(null), 8000);
+    }
+  };
+
   const runGhlSync = async (full: boolean = false) => {
     if (full && !confirm("Run a FULL import from GHL? This pulls every contact in the location, not just new ones since the last sync.")) {
       return;
@@ -900,9 +940,18 @@ export default function Dashboard() {
         action={
           <div className="flex items-center gap-3">
             <button
+              onClick={wipeGhlData}
+              disabled={ghlSyncing}
+              title="DANGER: Delete all deals, contacts, companies and activities so you can start fresh"
+              className="flex items-center gap-2 px-3.5 py-2 rounded-xl border bg-red-50 border-red-200 hover:bg-red-100 transition-colors disabled:opacity-60 disabled:cursor-wait"
+            >
+              <AlertCircle className="w-4 h-4 text-red-600" />
+              <span className="text-sm font-semibold text-red-700">Wipe CRM</span>
+            </button>
+            <button
               onClick={() => runGhlSync(true)}
               disabled={ghlSyncing}
-              title="Run a full import — pulls every GHL contact, not just new ones"
+              title="Run a full import — pulls every GHL opportunity in every pipeline"
               className="flex items-center gap-2 px-3.5 py-2 rounded-xl border bg-amber-50 border-amber-200 hover:bg-amber-100 transition-colors disabled:opacity-60 disabled:cursor-wait"
             >
               <Download className="w-4 h-4 text-amber-600" />
