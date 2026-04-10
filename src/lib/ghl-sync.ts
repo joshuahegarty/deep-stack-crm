@@ -31,6 +31,11 @@ export interface SyncResult {
   created: number;
   updated: number;
   skipped: number;
+  /**
+   * How many CRM deals were deleted because they no longer correspond to
+   * a current GHL opportunity (only populated on full sync).
+   */
+  pruned?: number;
   errors: string[];
   lastSyncAt: string;
   /**
@@ -128,6 +133,24 @@ async function getDefaultStageId(): Promise<string> {
     throw new Error("No pipeline stages exist — cannot create deals from GHL opportunities.");
   }
   return firstStage.id;
+}
+
+/** Resolve the CRM "Lost" stage (isLost flag) so lost GHL opps land correctly. */
+async function getLostStageId(): Promise<string | null> {
+  const s = await prisma.pipelineStage.findFirst({
+    where: { isLost: true },
+    orderBy: { order: "asc" },
+  });
+  return s?.id || null;
+}
+
+/** Resolve the CRM "Won" stage (isWon flag) so won GHL opps land correctly. */
+async function getWonStageId(): Promise<string | null> {
+  const s = await prisma.pipelineStage.findFirst({
+    where: { isWon: true },
+    orderBy: { order: "asc" },
+  });
+  return s?.id || null;
 }
 
 /**
@@ -256,16 +279,28 @@ async function ingestOpportunity(
   opp: GhlOpportunity,
   ownerId: string,
   defaultStageId: string,
+  lostStageId: string | null,
+  wonStageId: string | null,
   stageMap: Map<string, string>,
   ghlStageNames: Map<string, string>,
   unmapped: Record<string, number>
 ): Promise<"created" | "updated" | "skipped"> {
-  // Resolve the target CRM stage
-  const mapped = opp.pipelineStageId ? stageMap.get(opp.pipelineStageId) : undefined;
-  const stageId = mapped || defaultStageId;
-  if (!mapped && opp.pipelineStageId) {
-    const label = ghlStageNames.get(opp.pipelineStageId) || `(stage ${opp.pipelineStageId})`;
-    unmapped[label] = (unmapped[label] || 0) + 1;
+  // Opportunity status trumps the pipeline stage: a GHL opportunity flagged
+  // "lost" / "abandoned" should always land in the Lost CRM stage regardless
+  // of which pipeline stage it was parked at; similarly "won" → Go Live.
+  const status = (opp.status || "").toLowerCase();
+  let stageId: string;
+  if ((status === "lost" || status === "abandoned") && lostStageId) {
+    stageId = lostStageId;
+  } else if (status === "won" && wonStageId) {
+    stageId = wonStageId;
+  } else {
+    const mapped = opp.pipelineStageId ? stageMap.get(opp.pipelineStageId) : undefined;
+    stageId = mapped || defaultStageId;
+    if (!mapped && opp.pipelineStageId) {
+      const label = ghlStageNames.get(opp.pipelineStageId) || `(stage ${opp.pipelineStageId})`;
+      unmapped[label] = (unmapped[label] || 0) + 1;
+    }
   }
 
   // Resolve contact details — the search endpoint sometimes only gives a contactId
@@ -364,6 +399,8 @@ export async function runGhlSync(
   try {
     const ownerId = await getDefaultOwnerId();
     const defaultStageId = await getDefaultStageId();
+    const lostStageId = await getLostStageId();
+    const wonStageId = await getWonStageId();
     const { map: stageMap, ghlNames } = await buildStageMap();
 
     const since = opts.fullSync ? null : state.lastSyncAt;
@@ -376,6 +413,8 @@ export async function runGhlSync(
           opp,
           ownerId,
           defaultStageId,
+          lostStageId,
+          wonStageId,
           stageMap,
           ghlNames,
           result.unmappedStages
@@ -386,6 +425,46 @@ export async function runGhlSync(
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         result.errors.push(`Opportunity ${opp.id}: ${msg}`);
+      }
+    }
+
+    // ─── Prune orphans ──────────────────────────────────────────────────
+    // On a full sync, any Deal that:
+    //   (a) was previously imported from GHL (source="GHL" or has externalId)
+    //   (b) no longer appears in the current opportunity fetch
+    // is an orphan — the opportunity was deleted in GHL (or never existed).
+    // Wipe it so the CRM matches GHL exactly.
+    //
+    // We ALSO prune "legacy" deals left over from the old contact-based
+    // sync (externalId IS NULL AND description starts with "Auto-created
+    // from GHL lead") — those never had a GHL opportunity and should not
+    // be counted as deals.
+    if (opts.fullSync) {
+      const fetchedIds = new Set(opportunities.map((o) => o.id));
+      result.pruned = 0;
+
+      // (a) Legacy contact-sync deals
+      const legacy = await prisma.deal.deleteMany({
+        where: {
+          externalId: null,
+          description: { startsWith: "Auto-created from GHL lead" },
+        },
+      });
+      result.pruned += legacy.count;
+
+      // (b) GHL-sourced deals whose opportunity no longer exists in GHL
+      const ghlDeals = await prisma.deal.findMany({
+        where: { source: "GHL", externalId: { not: null } },
+        select: { id: true, externalId: true },
+      });
+      const staleIds = ghlDeals
+        .filter((d) => d.externalId && !fetchedIds.has(d.externalId))
+        .map((d) => d.id);
+      if (staleIds.length > 0) {
+        const stale = await prisma.deal.deleteMany({
+          where: { id: { in: staleIds } },
+        });
+        result.pruned += stale.count;
       }
     }
 

@@ -872,7 +872,7 @@ export default function Dashboard() {
         const unmapped = r.unmappedStages || {};
         const unmappedEntries = Object.entries(unmapped) as Array<[string, number]>;
         const unmappedCount = unmappedEntries.reduce((sum, [, n]) => sum + n, 0);
-        let message = `GHL ${full ? "full import" : "sync"} complete — ${r.created} created, ${r.updated || 0} updated, ${r.skipped} skipped, ${r.fetched} fetched.`;
+        let message = `GHL ${full ? "full import" : "sync"} complete — ${r.created} created, ${r.updated || 0} updated, ${r.skipped} skipped, ${r.fetched} fetched${typeof r.pruned === "number" ? `, ${r.pruned} pruned` : ""}.`;
         if (unmappedCount > 0) {
           const top = unmappedEntries
             .sort((a, b) => b[1] - a[1])

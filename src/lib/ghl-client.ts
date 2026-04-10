@@ -288,6 +288,10 @@ export async function fetchGhlOpportunitiesSince(
     params.set("location_id", locationId!);
     params.set("limit", String(pageLimit));
     params.set("page", String(page));
+    // Explicitly ask for all statuses so won/lost/abandoned are included.
+    // (Default behaviour of the endpoint has bitten us — deals marked
+    // "closed lost" in GHL were missing from the fetch.)
+    params.set("status", "all");
     if (since) {
       params.set("date", since.toISOString());
     }
