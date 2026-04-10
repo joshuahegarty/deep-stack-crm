@@ -2,6 +2,57 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/get-session";
 
+/**
+ * Resolve the ?period=... query into a concrete [from, to] window.
+ *
+ *   day      — today 00:00 → now
+ *   week     — start of this week (Monday 00:00) → now
+ *   month    — start of this calendar month → now
+ *   quarter  — start of this calendar quarter → now
+ *   custom   — use ?from=ISO&to=ISO (both required)
+ */
+function resolveDateRange(
+  period: string,
+  fromParam: string | null,
+  toParam: string | null
+): { from: Date; to: Date; period: string } {
+  const now = new Date();
+  const to = new Date(now);
+
+  if (period === "custom" && fromParam && toParam) {
+    const from = new Date(fromParam);
+    const customTo = new Date(toParam);
+    if (!Number.isNaN(from.getTime()) && !Number.isNaN(customTo.getTime())) {
+      return { from, to: customTo, period: "custom" };
+    }
+  }
+
+  const from = new Date(now);
+  from.setHours(0, 0, 0, 0);
+
+  if (period === "day") {
+    // already today 00:00
+  } else if (period === "week") {
+    // ISO week: Monday as start of week
+    const day = from.getDay(); // 0=Sun..6=Sat
+    const diff = day === 0 ? 6 : day - 1;
+    from.setDate(from.getDate() - diff);
+  } else if (period === "quarter") {
+    const qMonth = Math.floor(from.getMonth() / 3) * 3;
+    from.setMonth(qMonth, 1);
+  } else {
+    // default: month
+    from.setDate(1);
+  }
+
+  const resolvedPeriod =
+    period === "day" || period === "week" || period === "quarter" || period === "custom"
+      ? period
+      : "month";
+
+  return { from, to, period: resolvedPeriod };
+}
+
 export async function GET(request: NextRequest) {
   try {
     // ── Get current user session for role-based filtering ──
@@ -9,6 +60,14 @@ export async function GET(request: NextRequest) {
     const isMember = sessionUser?.role === "MEMBER";
     const ownerFilter = isMember && sessionUser?.id ? { ownerId: sessionUser.id } : {};
     const activityOwnerFilter = isMember && sessionUser?.id ? { ownerId: sessionUser.id } : {};
+
+    // ── Parse period filter for Go Live KPI ──
+    const { searchParams } = new URL(request.url);
+    const { from: periodFrom, to: periodTo, period } = resolveDateRange(
+      searchParams.get("period") || "month",
+      searchParams.get("from"),
+      searchParams.get("to")
+    );
 
     // ── Fetch all the data we need in parallel ──
     const [
@@ -91,32 +150,62 @@ export async function GET(request: NextRequest) {
     ]);
 
     // ── Classify stages ──
-    const onboardingKeywords = ["assigned to onboarding", "go live date set", "go live"];
+    // Go Live = the "won" stage; surfaced as a period-filtered KPI, NOT in
+    //   the funnel (because it's a historic event, not a current state).
+    // Long Term Revisit = parked leads; hidden from dashboard entirely.
+    // Lost = terminal state; excluded from open/pipeline counts.
+    // Onboarding = "Assigned to Onboarding" / "Go Live Date Set" — these are
+    //   still in-progress states so they stay in the funnel.
+    const onboardingKeywords = ["assigned to onboarding", "go live date set"];
     const lostKeywords = ["lost"];
+    const longTermRevisitKeywords = ["long term revisit"];
 
     const onboardingStageIds = new Set<string>();
+    const goLiveStageIds = new Set<string>();
     const lostStageIds = new Set<string>();
+    const longTermRevisitStageIds = new Set<string>();
 
     stages.forEach((s) => {
       const lower = s.name.toLowerCase();
-      if (s.isWon || onboardingKeywords.some((kw) => lower.includes(kw))) {
+      if (s.isWon || lower === "go live") {
+        goLiveStageIds.add(s.id);
+      } else if (onboardingKeywords.some((kw) => lower.includes(kw))) {
         onboardingStageIds.add(s.id);
       }
       if (s.isLost || lostKeywords.some((kw) => lower === kw || lower.includes("closed " + kw))) {
         lostStageIds.add(s.id);
       }
+      if (longTermRevisitKeywords.some((kw) => lower.includes(kw))) {
+        longTermRevisitStageIds.add(s.id);
+      }
     });
 
+    // Stages hidden from the dashboard snapshot: Long Term Revisit + Go Live
+    // (Go Live is tracked via the period-filtered KPI below.)
+    const hiddenFromFunnel = new Set<string>([
+      ...longTermRevisitStageIds,
+      ...goLiveStageIds,
+    ]);
+
     // ── Categorise deals ──
+    // Long Term Revisit and Go Live are excluded from every dashboard count —
+    // the former is parked, the latter is tracked via the period-filtered KPI.
     const allOpenDeals = deals.filter(
-      (d) => !lostStageIds.has(d.stageId)
+      (d) =>
+        !lostStageIds.has(d.stageId) &&
+        !longTermRevisitStageIds.has(d.stageId) &&
+        !goLiveStageIds.has(d.stageId)
     );
     const onboardingDeals = deals.filter((d) =>
       onboardingStageIds.has(d.stageId)
     );
     const lostDeals = deals.filter((d) => lostStageIds.has(d.stageId));
     const pipelineDeals = deals.filter(
-      (d) => !onboardingStageIds.has(d.stageId) && !lostStageIds.has(d.stageId)
+      (d) =>
+        !onboardingStageIds.has(d.stageId) &&
+        !lostStageIds.has(d.stageId) &&
+        !longTermRevisitStageIds.has(d.stageId) &&
+        !goLiveStageIds.has(d.stageId)
     );
 
     // ── KPI calculations ──
@@ -127,15 +216,72 @@ export async function GET(request: NextRequest) {
     const pipelineMargin = sumValue(pipelineDeals);
     const onboardingMargin = sumValue(onboardingDeals);
 
-    // Win rate: onboarded / (onboarded + lost)
-    const decidedCount = onboardingDeals.length + lostDeals.length;
-    const winRate = decidedCount > 0
-      ? (onboardingDeals.length / decidedCount) * 100
+    // ── Go Live in period ──
+    // Count distinct deals that moved INTO a Go Live stage between periodFrom
+    // and periodTo. We use DealStageHistory as the source of truth so historic
+    // go-lives stay accurate even if the deal later moves again. As a fallback
+    // (in case no stage history exists, e.g. freshly imported from GHL) we
+    // also include deals currently in Go Live whose updatedAt lies in range.
+    let goLiveDealIds = new Set<string>();
+    if (goLiveStageIds.size > 0) {
+      const goLiveMoves = await prisma.dealStageHistory.findMany({
+        where: {
+          toStageId: { in: Array.from(goLiveStageIds) },
+          createdAt: { gte: periodFrom, lte: periodTo },
+        },
+        select: { dealId: true },
+      });
+      goLiveDealIds = new Set(goLiveMoves.map((m) => m.dealId));
+
+      // Fallback for deals imported directly into Go Live (no history row yet)
+      deals.forEach((d) => {
+        if (
+          goLiveStageIds.has(d.stageId) &&
+          d.updatedAt >= periodFrom &&
+          d.updatedAt <= periodTo
+        ) {
+          goLiveDealIds.add(d.id);
+        }
+      });
+    }
+
+    const goLiveDealsInPeriod = deals.filter((d) => goLiveDealIds.has(d.id));
+    const goLiveCountInPeriod = goLiveDealIds.size;
+    const goLiveMarginInPeriod = sumValue(goLiveDealsInPeriod);
+
+    // Win rate: deals gone live in period / (gone live in period + lost in period)
+    // Lost in period: same DealStageHistory technique
+    let lostInPeriodCount = 0;
+    if (lostStageIds.size > 0) {
+      const lostMoves = await prisma.dealStageHistory.findMany({
+        where: {
+          toStageId: { in: Array.from(lostStageIds) },
+          createdAt: { gte: periodFrom, lte: periodTo },
+        },
+        select: { dealId: true },
+      });
+      const lostIds = new Set(lostMoves.map((m) => m.dealId));
+      // Fallback: lost deals whose updatedAt is in range
+      deals.forEach((d) => {
+        if (
+          lostStageIds.has(d.stageId) &&
+          d.updatedAt >= periodFrom &&
+          d.updatedAt <= periodTo
+        ) {
+          lostIds.add(d.id);
+        }
+      });
+      lostInPeriodCount = lostIds.size;
+    }
+
+    const decidedInPeriod = goLiveCountInPeriod + lostInPeriodCount;
+    const winRate = decidedInPeriod > 0
+      ? (goLiveCountInPeriod / decidedInPeriod) * 100
       : 0;
 
-    // Average deal margin (from onboarded deals)
-    const avgDealMargin = onboardingDeals.length > 0
-      ? onboardingMargin / onboardingDeals.length
+    // Average deal margin from deals that went live in the period
+    const avgDealMargin = goLiveCountInPeriod > 0
+      ? goLiveMarginInPeriod / goLiveCountInPeriod
       : 0;
 
     // ── Data completeness ──
@@ -179,8 +325,10 @@ export async function GET(request: NextRequest) {
       : 0;
 
     // ── Funnel data — deals per stage with individual deal details ──
+    // Exclude Lost, Long Term Revisit and Go Live — they're either terminal
+    // or tracked separately.
     const funnelStages = stages
-      .filter((s) => !lostStageIds.has(s.id))
+      .filter((s) => !lostStageIds.has(s.id) && !hiddenFromFunnel.has(s.id))
       .map((s) => {
         const stageDeals = allOpenDeals
           .filter((d) => d.stageId === s.id)
@@ -208,6 +356,9 @@ export async function GET(request: NextRequest) {
     const sourceMap: Record<string, { total: number; won: number; lost: number; open: number; totalValue: number; wonValue: number; deals: Array<{ id: string; title: string; companyName: string; value: number; stageName: string; isWon: boolean; isLost: boolean }> }> = {};
 
     deals.forEach((d) => {
+      // Skip parked leads — they distort conversion stats
+      if (longTermRevisitStageIds.has(d.stageId)) return;
+
       const source = d.company?.source || "Unknown";
       if (!sourceMap[source]) {
         sourceMap[source] = { total: 0, won: 0, lost: 0, open: 0, totalValue: 0, wonValue: 0, deals: [] };
@@ -217,7 +368,7 @@ export async function GET(request: NextRequest) {
       entry.total++;
       entry.totalValue += val;
 
-      const isWon = onboardingStageIds.has(d.stageId);
+      const isWon = goLiveStageIds.has(d.stageId);
       const isLost = lostStageIds.has(d.stageId);
 
       if (isWon) { entry.won++; entry.wonValue += val; }
@@ -306,14 +457,24 @@ export async function GET(request: NextRequest) {
     });
 
     return NextResponse.json({
+      // Period filter info
+      period: {
+        key: period,
+        from: periodFrom.toISOString(),
+        to: periodTo.toISOString(),
+      },
       // KPIs
       totalOpportunities,
       pipelineCount: pipelineDeals.length,
       onboardingCount: onboardingDeals.length,
       pipelineMargin,
       onboardingMargin,
+      // Go Live — period-filtered
+      goLiveCount: goLiveCountInPeriod,
+      goLiveMargin: goLiveMarginInPeriod,
+      lostInPeriodCount,
       winRate,
-      wonCount: onboardingDeals.length,
+      wonCount: goLiveCountInPeriod,
       lostCount: lostDeals.length,
       avgDealMargin,
       // Data completeness

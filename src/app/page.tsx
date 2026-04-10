@@ -81,11 +81,15 @@ interface StuckGroup {
 }
 
 interface DashboardData {
+  period: { key: string; from: string; to: string };
   totalOpportunities: number;
   pipelineCount: number;
   onboardingCount: number;
   pipelineMargin: number;
   onboardingMargin: number;
+  goLiveCount: number;
+  goLiveMargin: number;
+  lostInPeriodCount: number;
   winRate: number;
   wonCount: number;
   lostCount: number;
@@ -293,7 +297,25 @@ function DealListTable({ deals, colour, title }: {
   );
 }
 
-function SalesTab({ data }: { data: DashboardData }) {
+type PeriodKey = "day" | "week" | "month" | "quarter" | "custom";
+
+function SalesTab({
+  data,
+  period,
+  setPeriod,
+  customFrom,
+  setCustomFrom,
+  customTo,
+  setCustomTo,
+}: {
+  data: DashboardData;
+  period: PeriodKey;
+  setPeriod: (p: PeriodKey) => void;
+  customFrom: string;
+  setCustomFrom: (v: string) => void;
+  customTo: string;
+  setCustomTo: (v: string) => void;
+}) {
   // Reverse funnel: Go Live at top, Inbound at bottom — money-making stages first
   const reversedStages = [...data.funnelStages].reverse();
   const maxCount = Math.max(...data.funnelStages.map((s) => s.count), 1);
@@ -301,6 +323,8 @@ function SalesTab({ data }: { data: DashboardData }) {
   const compColour = compPct >= 90 ? "#22c55e" : compPct >= 70 ? "#f59e0b" : "#ef4444";
 
   // Classify funnel stages into pipeline vs onboarding (matching API logic)
+  // NB: the API now excludes Long Term Revisit and Go Live from funnelStages,
+  // so "onboarding" here is effectively empty — kept for backwards compatibility.
   const onboardingKeywords = ["assigned to onboarding", "go live date set", "go live"];
   const onboardingStages = data.funnelStages.filter((s) =>
     onboardingKeywords.some((kw) => s.name.toLowerCase().includes(kw))
@@ -312,6 +336,14 @@ function SalesTab({ data }: { data: DashboardData }) {
   const allDeals = data.funnelStages.flatMap((s) => s.deals.map((d) => ({ companyName: d.companyName, value: d.value })));
   const pipelineDeals = pipelineStages.flatMap((s) => s.deals.map((d) => ({ companyName: d.companyName, value: d.value })));
   const onboardingDeals = onboardingStages.flatMap((s) => s.deals.map((d) => ({ companyName: d.companyName, value: d.value })));
+
+  const periodLabel: Record<PeriodKey, string> = {
+    day: "today",
+    week: "this week",
+    month: "this month",
+    quarter: "this quarter",
+    custom: "custom range",
+  };
 
   // Won/lost deals from lead sources
   const wonDeals: Array<{ companyName: string; value: number }> = [];
@@ -325,10 +357,57 @@ function SalesTab({ data }: { data: DashboardData }) {
 
   return (
     <>
+      {/* Period selector */}
+      <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Go Live period:</span>
+          <div className="inline-flex rounded-lg border border-slate-200 bg-white overflow-hidden shadow-sm">
+            {(["day", "week", "month", "quarter", "custom"] as PeriodKey[]).map((p) => (
+              <button
+                key={p}
+                onClick={() => setPeriod(p)}
+                className={`px-3 py-1.5 text-xs font-medium capitalize transition-colors ${
+                  period === p
+                    ? "bg-indigo-600 text-white"
+                    : "text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+          {period === "custom" && (
+            <div className="flex items-center gap-1.5">
+              <input
+                type="date"
+                value={customFrom}
+                onChange={(e) => setCustomFrom(e.target.value)}
+                className="px-2 py-1 text-xs border border-slate-200 rounded-md bg-white"
+              />
+              <span className="text-xs text-slate-400">→</span>
+              <input
+                type="date"
+                value={customTo}
+                onChange={(e) => setCustomTo(e.target.value)}
+                className="px-2 py-1 text-xs border border-slate-200 rounded-md bg-white"
+              />
+            </div>
+          )}
+        </div>
+        <div className="text-xs text-slate-500">
+          Showing Go Live for <span className="font-semibold text-slate-700">{periodLabel[period]}</span>
+          {data.period?.from && period !== "custom" && (
+            <span className="text-slate-400 ml-1">
+              ({format(new Date(data.period.from), "d MMM")} – {format(new Date(data.period.to), "d MMM")})
+            </span>
+          )}
+        </div>
+      </div>
+
       {/* KPI Row */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-5">
         <KpiCard label="Total Opportunities" value={data.totalOpportunities.toLocaleString()}
-          sub={`${data.pipelineCount} pipeline · ${data.onboardingCount} onboarding`}
+          sub={`${data.pipelineCount} in pipeline`}
           icon={<Target className="w-6 h-6" />}
         >
           <DealListTable deals={allDeals} title={`All Open Deals (${allDeals.length})`} colour="#818cf8" />
@@ -342,16 +421,17 @@ function SalesTab({ data }: { data: DashboardData }) {
           <DealListTable deals={pipelineDeals} title={`Pipeline Deals (${pipelineDeals.length})`} colour="#3b82f6" />
         </KpiCard>
 
-        <KpiCard label="Onboarding Margin"
-          value={`£${data.onboardingMargin.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`}
-          sub={`${data.onboardingCount} moved to onboarding`}
+        <KpiCard label={`Go Live Margin (${periodLabel[period]})`}
+          value={`£${data.goLiveMargin.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`}
+          sub={`${data.goLiveCount} gone live ${periodLabel[period]}`}
           icon={<TrendingUp className="w-6 h-6" />}
+          borderColour="#22c55e"
         >
-          <DealListTable deals={onboardingDeals} title={`Onboarding Deals (${onboardingDeals.length})`} colour="#22c55e" />
+          <DealListTable deals={onboardingDeals} title={`Go Live Deals (${data.goLiveCount})`} colour="#22c55e" />
         </KpiCard>
 
-        <KpiCard label="Win Rate" value={`${data.winRate.toFixed(1)}%`}
-          sub={`${data.wonCount} won vs ${data.lostCount} lost`}
+        <KpiCard label={`Win Rate (${periodLabel[period]})`} value={`${data.winRate.toFixed(1)}%`}
+          sub={`${data.goLiveCount} live vs ${data.lostInPeriodCount} lost`}
           icon={<Trophy className="w-6 h-6" />}
         >
           {wonDeals.length > 0 && <DealListTable deals={wonDeals} title={`Won (${wonDeals.length})`} colour="#22c55e" />}
@@ -367,10 +447,10 @@ function SalesTab({ data }: { data: DashboardData }) {
 
         <KpiCard label="Avg Deal Margin"
           value={`£${data.avgDealMargin.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`}
-          sub={`from ${data.onboardingCount} onboarded`}
+          sub={`avg over ${data.goLiveCount} gone live`}
           icon={<BarChart3 className="w-6 h-6" />}
         >
-          <DealListTable deals={onboardingDeals} title={`Onboarded Deals (${onboardingDeals.length})`} colour="#8b5cf6" />
+          <DealListTable deals={onboardingDeals} title={`Go Live Deals (${data.goLiveCount})`} colour="#8b5cf6" />
         </KpiCard>
 
         <KpiCard label="Data Completeness" value={`${compPct}%`}
@@ -794,6 +874,10 @@ export default function Dashboard() {
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>("sales");
   const [urgentExpanded, setUrgentExpanded] = useState(true);
+  // Period filter for Go Live KPI: day | week | month | quarter | custom
+  const [period, setPeriod] = useState<"day" | "week" | "month" | "quarter" | "custom">("month");
+  const [customFrom, setCustomFrom] = useState<string>("");
+  const [customTo, setCustomTo] = useState<string>("");
 
   // GHL sync state
   const [ghlStatus, setGhlStatus] = useState<{
@@ -901,7 +985,15 @@ export default function Dashboard() {
   };
 
   useEffect(() => {
-    fetch("/api/dashboard")
+    // Don't fetch custom until both dates are filled in
+    if (period === "custom" && (!customFrom || !customTo)) return;
+    const params = new URLSearchParams({ period });
+    if (period === "custom") {
+      params.set("from", new Date(customFrom).toISOString());
+      params.set("to", new Date(customTo).toISOString());
+    }
+    setLoading(true);
+    fetch(`/api/dashboard?${params.toString()}`)
       .then((res) => {
         if (!res.ok) throw new Error("Failed to fetch dashboard data");
         return res.json();
@@ -911,7 +1003,7 @@ export default function Dashboard() {
         setError(err instanceof Error ? err.message : "An error occurred")
       )
       .finally(() => setLoading(false));
-  }, []);
+  }, [period, customFrom, customTo]);
 
   if (loading) {
     return (
@@ -1193,7 +1285,17 @@ export default function Dashboard() {
       )}
 
       <div className="p-6 max-w-[1400px] mx-auto">
-        {activeTab === "sales" && <SalesTab data={data} />}
+        {activeTab === "sales" && (
+          <SalesTab
+            data={data}
+            period={period}
+            setPeriod={setPeriod}
+            customFrom={customFrom}
+            setCustomFrom={setCustomFrom}
+            customTo={customTo}
+            setCustomTo={setCustomTo}
+          />
+        )}
         {activeTab === "marketing" && <MarketingTab data={data} />}
         {activeTab === "stuck" && <StuckDealsTab data={data} />}
       </div>
