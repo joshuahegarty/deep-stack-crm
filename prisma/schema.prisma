@@ -13,6 +13,7 @@ enum UserRole {
   ADMIN
   MANAGER
   MEMBER
+  SALES
 }
 
 model User {

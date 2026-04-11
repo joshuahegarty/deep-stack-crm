@@ -121,6 +121,7 @@ export async function PUT(
       currentCouriers,
       competitorPricing,
       tags,
+      ownerId,
     } = body;
 
     // Handle tags separately if provided
@@ -173,6 +174,7 @@ export async function PUT(
         ...(ecommercePlatforms !== undefined && { ecommercePlatforms }),
         ...(currentCouriers !== undefined && { currentCouriers }),
         ...(competitorPricing !== undefined && { competitorPricing }),
+        ...(ownerId !== undefined && { ownerId: ownerId || null }),
       },
       include: {
         owner: {

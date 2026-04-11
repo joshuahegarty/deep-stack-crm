@@ -4,10 +4,21 @@ import { prisma } from "@/lib/prisma";
 
 export async function GET(request: NextRequest) {
   try {
+    // Optional ?role=SALES filter so consumers (deal/company owner
+    // dropdowns) can pull just the salespeople without fetching every user.
+    const { searchParams } = new URL(request.url);
+    const roleParam = searchParams.get("role");
+    const allowedRoles = ["ADMIN", "MANAGER", "MEMBER", "SALES"] as const;
+    const roleFilter = allowedRoles.includes(roleParam as typeof allowedRoles[number])
+      ? (roleParam as typeof allowedRoles[number])
+      : undefined;
+
     const users = await prisma.user.findMany({
       where: {
         isActive: true,
+        ...(roleFilter ? { role: roleFilter } : {}),
       },
+      orderBy: { name: "asc" },
       select: {
         id: true,
         email: true,

@@ -359,7 +359,10 @@ export async function GET(request: NextRequest) {
       // Skip parked leads — they distort conversion stats
       if (longTermRevisitStageIds.has(d.stageId)) return;
 
-      const source = d.company?.source || "Unknown";
+      // Prefer the deal's own source (captured from GHL opportunity.source,
+      // e.g. "Lead Forensics" vs "GoHighLevel") over the company record which
+      // is always just "GHL" for imported leads.
+      const source = d.source || d.company?.source || "Unknown";
       if (!sourceMap[source]) {
         sourceMap[source] = { total: 0, won: 0, lost: 0, open: 0, totalValue: 0, wonValue: 0, deals: [] };
       }

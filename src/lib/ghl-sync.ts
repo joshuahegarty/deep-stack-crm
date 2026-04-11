@@ -46,6 +46,27 @@ export interface SyncResult {
   unmappedStages: Record<string, number>;
 }
 
+/**
+ * Normalise whatever string GHL gives us in `opportunity.source` into a
+ * canonical lead-source label so the marketing dashboard can bucket deals
+ * consistently. Returns null if no source was supplied.
+ */
+function normaliseLeadSource(raw?: string | null): string | null {
+  if (!raw) return null;
+  const s = raw.trim();
+  if (!s) return null;
+  const lower = s.toLowerCase();
+  if (lower.includes("lead forensics")) return "Lead Forensics";
+  if (lower === "ghl" || lower.includes("gohighlevel") || lower.includes("high level") || lower === "highlevel") return "GoHighLevel";
+  if (lower.includes("website") || lower.includes("web form") || lower.includes("webform")) return "Website";
+  if (lower.includes("referral")) return "Referral";
+  if (lower.includes("linkedin")) return "LinkedIn";
+  if (lower.includes("cold") && lower.includes("outreach")) return "Cold Outreach";
+  if (lower.includes("email") && lower.includes("campaign")) return "Email Campaign";
+  // Keep original casing for anything we don't recognise so it still shows up
+  return s;
+}
+
 // Common free-email domains — we never create a company from these
 const FREE_EMAIL_DOMAINS = new Set([
   "gmail.com",
@@ -316,6 +337,11 @@ async function ingestOpportunity(
     where: { externalId: opp.id },
   });
 
+  // Use the actual GHL opportunity source when available (e.g. "Lead Forensics",
+  // "Website", "Referral") so the marketing dashboard can distinguish channels.
+  // Fall back to the generic "GHL" label when GHL doesn't provide one.
+  const normalisedSource = normaliseLeadSource(opp.source) || "GoHighLevel";
+
   if (existingDeal) {
     // Update stage, title and value to reflect GHL's current state
     await prisma.deal.update({
@@ -324,6 +350,9 @@ async function ingestOpportunity(
         stageId,
         title: opp.name?.trim() || existingDeal.title,
         value: opp.monetaryValue != null ? opp.monetaryValue : existingDeal.value,
+        // Back-fill the source on existing deals so historical imports
+        // get the proper channel label on next sync.
+        source: normalisedSource,
       },
     });
     return "updated";
@@ -350,7 +379,7 @@ async function ingestOpportunity(
       ownerId,
       companyId,
       externalId: opp.id,
-      source: "GHL",
+      source: normalisedSource,
       value: opp.monetaryValue != null ? opp.monetaryValue : undefined,
       description: `Imported from GHL${opp.source ? ` (source: ${opp.source})` : ""}.`,
       contacts: contactId ? { connect: { id: contactId } } : undefined,

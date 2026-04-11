@@ -9,7 +9,7 @@ declare module "next-auth" {
       id: string;
       email: string;
       name: string;
-      role: "ADMIN" | "MANAGER" | "MEMBER";
+      role: "ADMIN" | "MANAGER" | "MEMBER" | "SALES";
     };
   }
 
@@ -17,7 +17,7 @@ declare module "next-auth" {
     id: string;
     email: string;
     name: string;
-    role: "ADMIN" | "MANAGER" | "MEMBER";
+    role: "ADMIN" | "MANAGER" | "MEMBER" | "SALES";
   }
 }
 
@@ -76,7 +76,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     session: async ({ session, token }) => {
       if (session.user) {
         session.user.id = token.id as string;
-        session.user.role = token.role as "ADMIN" | "MANAGER" | "MEMBER";
+        session.user.role = token.role as "ADMIN" | "MANAGER" | "MEMBER" | "SALES";
       }
       return session;
     },

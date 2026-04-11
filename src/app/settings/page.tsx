@@ -24,7 +24,7 @@ interface UserRecord {
   id: string;
   email: string;
   name: string;
-  role: "ADMIN" | "MANAGER" | "MEMBER";
+  role: "ADMIN" | "MANAGER" | "MEMBER" | "SALES";
   avatar?: string;
   isActive?: boolean;
   createdAt: string;
@@ -555,6 +555,7 @@ function UserManagementTab() {
     switch (role) {
       case "ADMIN": return <Badge size="sm" variant="error">Admin</Badge>;
       case "MANAGER": return <Badge size="sm" variant="warning">Manager</Badge>;
+      case "SALES": return <Badge size="sm" variant="success">Sales</Badge>;
       default: return <Badge size="sm" variant="info">Member</Badge>;
     }
   };
@@ -653,6 +654,7 @@ function UserManagementTab() {
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
               >
                 <option value="MEMBER">Member</option>
+                <option value="SALES">Sales</option>
                 <option value="MANAGER">Manager</option>
                 <option value="ADMIN">Admin</option>
               </select>
@@ -712,6 +714,7 @@ function UserManagementTab() {
                     className="px-2 py-1 border border-indigo-300 rounded text-sm focus:ring-2 focus:ring-indigo-500"
                   >
                     <option value="MEMBER">Member</option>
+                    <option value="SALES">Sales</option>
                     <option value="MANAGER">Manager</option>
                     <option value="ADMIN">Admin</option>
                   </select>

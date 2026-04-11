@@ -7,7 +7,7 @@ import Badge from "@/components/badge";
 import {
   ChevronLeft, Building2, DollarSign, Target, Package,
   Globe, Phone, Mail, ExternalLink, Clock, ArrowRight,
-  CheckCircle2, XCircle, HelpCircle
+  CheckCircle2, XCircle, HelpCircle, UserCircle2
 } from "lucide-react";
 import { format, formatDistanceToNow } from "date-fns";
 
@@ -74,7 +74,7 @@ interface Deal {
   stageId: string;
   stage: { id: string; name: string; isWon: boolean; isLost: boolean; probability: number; order: number };
   company?: Company | null;
-  owner: { name: string };
+  owner: { id: string; name: string } | null;
   createdAt: string;
   activities?: DealActivity[];
 }
@@ -109,6 +109,8 @@ export default function DealDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [updatingStage, setUpdatingStage] = useState(false);
+  const [salesUsers, setSalesUsers] = useState<Array<{ id: string; name: string }>>([]);
+  const [updatingOwner, setUpdatingOwner] = useState(false);
 
   // Demo confirmation modal state
   const [showDemoModal, setShowDemoModal] = useState(false);
@@ -173,7 +175,39 @@ export default function DealDetailPage() {
 
     fetchData();
     fetchHistory();
+
+    // Load the list of salespeople for the owner-assignment dropdown.
+    fetch("/api/users?role=SALES")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((u) => setSalesUsers(Array.isArray(u) ? u : []))
+      .catch(() => setSalesUsers([]));
   }, [dealId, fetchHistory]);
+
+  const handleOwnerChange = async (newOwnerId: string) => {
+    if (!deal) return;
+    setUpdatingOwner(true);
+    try {
+      const res = await fetch(`/api/deals/${dealId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ownerId: newOwnerId || null }),
+      });
+      if (!res.ok) throw new Error("Failed to update owner");
+      const updatedDeal = await res.json();
+      setDeal({
+        ...updatedDeal,
+        value: updatedDeal.value != null ? parseFloat(String(updatedDeal.value)) : undefined,
+        weeklyRevenue: updatedDeal.weeklyRevenue != null ? parseFloat(String(updatedDeal.weeklyRevenue)) : undefined,
+        weeklyMargin: updatedDeal.weeklyMargin != null ? parseFloat(String(updatedDeal.weeklyMargin)) : undefined,
+        parcelsPerWeek: updatedDeal.parcelsPerWeek ?? undefined,
+        marginPerShipment: updatedDeal.marginPerShipment != null ? parseFloat(String(updatedDeal.marginPerShipment)) : undefined,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update owner");
+    } finally {
+      setUpdatingOwner(false);
+    }
+  };
 
   // Find the "Demo Completed" stage
   const demoCompletedStage = stages.find(
@@ -372,7 +406,48 @@ export default function DealDetailPage() {
 
   return (
     <div>
-      <PageHeader title={deal.title} />
+      <PageHeader
+        title={deal.title}
+        action={
+          <div className="flex items-center gap-3">
+            <div
+              className={`flex items-center gap-2 px-3 py-2 rounded-lg border-2 ${
+                deal.owner
+                  ? "bg-indigo-50 border-indigo-300 text-indigo-900"
+                  : "bg-red-50 border-red-300 text-red-800"
+              }`}
+            >
+              <UserCircle2 className="w-5 h-5 flex-shrink-0" />
+              <div className="flex flex-col leading-tight">
+                <span className="text-[10px] font-semibold uppercase tracking-wide opacity-70">
+                  Owned by
+                </span>
+                <span className="text-sm font-bold">
+                  {deal.owner?.name || "Unassigned"}
+                </span>
+              </div>
+            </div>
+            <select
+              value={deal.owner?.id || ""}
+              onChange={(e) => handleOwnerChange(e.target.value)}
+              disabled={updatingOwner}
+              className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-60"
+            >
+              <option value="">Unassigned</option>
+              {/* Include the current owner even if they're not in the sales list,
+                  so reassigning away from a legacy owner is still possible. */}
+              {deal.owner && !salesUsers.some((u) => u.id === deal.owner!.id) && (
+                <option value={deal.owner.id}>{deal.owner.name}</option>
+              )}
+              {salesUsers.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        }
+      />
 
       {/* Demo Confirmation Modal */}
       {showDemoModal && (
@@ -662,7 +737,7 @@ export default function DealDetailPage() {
                   <div>
                     <p className="text-sm text-slate-600">Owner</p>
                     <p className="text-base font-medium text-slate-900">
-                      {deal.owner.name}
+                      {deal.owner?.name || "Unassigned"}
                     </p>
                   </div>
                 </div>

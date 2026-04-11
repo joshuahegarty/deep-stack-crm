@@ -37,6 +37,7 @@ import {
   CheckCircle,
   CalendarClock,
   RotateCcw,
+  UserCircle2,
 } from "lucide-react";
 import { format } from "date-fns";
 
@@ -132,8 +133,9 @@ interface Company {
   notes?: Note[];
   tags?: CompanyTag[];
   owner?: {
+    id: string;
     name: string;
-  };
+  } | null;
 }
 
 const AVATAR_GRADIENTS = [
@@ -167,6 +169,8 @@ export default function CompanyDetailPage() {
   const [enriching, setEnriching] = useState(false);
   const [enrichResult, setEnrichResult] = useState<{ success: boolean; message: string } | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [salesUsers, setSalesUsers] = useState<Array<{ id: string; name: string }>>([]);
+  const [updatingOwner, setUpdatingOwner] = useState(false);
 
   // Activity form state
   const [showActivityForm, setShowActivityForm] = useState(false);
@@ -249,7 +253,32 @@ export default function CompanyDetailPage() {
     };
 
     fetchCompany();
+
+    // Load salespeople for the owner dropdown.
+    fetch("/api/users?role=SALES")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((u) => setSalesUsers(Array.isArray(u) ? u : []))
+      .catch(() => setSalesUsers([]));
   }, [companyId]);
+
+  const handleOwnerChange = async (newOwnerId: string) => {
+    if (!company) return;
+    setUpdatingOwner(true);
+    try {
+      const res = await fetch(`/api/companies/${companyId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ownerId: newOwnerId || null }),
+      });
+      if (!res.ok) throw new Error("Failed to update owner");
+      const updated = await res.json();
+      setCompany(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update owner");
+    } finally {
+      setUpdatingOwner(false);
+    }
+  };
 
   // ── Activity CRUD ──
   const requiresDateTime = (type: string) => type === "CALL" || type === "MEETING";
@@ -741,7 +770,47 @@ export default function CompanyDetailPage() {
 
   return (
     <div>
-      <PageHeader title={company.name} subtitle={company.tradingName || undefined} />
+      <PageHeader
+        title={company.name}
+        subtitle={company.tradingName || undefined}
+        action={
+          <div className="flex items-center gap-3">
+            <div
+              className={`flex items-center gap-2 px-3 py-2 rounded-lg border-2 ${
+                company.owner
+                  ? "bg-indigo-50 border-indigo-300 text-indigo-900"
+                  : "bg-red-50 border-red-300 text-red-800"
+              }`}
+            >
+              <UserCircle2 className="w-5 h-5 flex-shrink-0" />
+              <div className="flex flex-col leading-tight">
+                <span className="text-[10px] font-semibold uppercase tracking-wide opacity-70">
+                  Owned by
+                </span>
+                <span className="text-sm font-bold">
+                  {company.owner?.name || "Unassigned"}
+                </span>
+              </div>
+            </div>
+            <select
+              value={company.owner?.id || ""}
+              onChange={(e) => handleOwnerChange(e.target.value)}
+              disabled={updatingOwner}
+              className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-60"
+            >
+              <option value="">Unassigned</option>
+              {company.owner && !salesUsers.some((u) => u.id === company.owner!.id) && (
+                <option value={company.owner.id}>{company.owner.name}</option>
+              )}
+              {salesUsers.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        }
+      />
 
       <div className="p-8">
         {/* Top bar */}

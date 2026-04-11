@@ -158,7 +158,7 @@ export interface Note {
 }
 
 // User Types
-export type UserRole = "ADMIN" | "MANAGER" | "MEMBER";
+export type UserRole = "ADMIN" | "MANAGER" | "MEMBER" | "SALES";
 
 export interface User {
   id: string;

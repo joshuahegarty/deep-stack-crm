@@ -66,6 +66,7 @@ export async function PUT(
       companyId,
       contactIds,
       closedAt,
+      ownerId,
     } = body;
 
     const deal = await prisma.deal.update({
@@ -95,6 +96,7 @@ export async function PUT(
         }),
         ...(description !== undefined && { description }),
         ...(companyId !== undefined && { companyId }),
+        ...(ownerId !== undefined && { ownerId: ownerId || null }),
         ...(closedAt !== undefined && {
           closedAt: closedAt ? new Date(closedAt) : null,
         }),
@@ -140,7 +142,33 @@ export async function PATCH(
   try {
     const { id } = await params;
     const body = await request.json();
-    const { stageId, demoCompleted, note, lostReason, lostNotes } = body;
+    const { stageId, demoCompleted, note, lostReason, lostNotes, ownerId } = body;
+
+    // If only reassigning the owner (no stage change)
+    if (!stageId && ownerId !== undefined) {
+      const deal = await prisma.deal.update({
+        where: { id },
+        data: { ownerId: ownerId || null },
+        include: {
+          stage: true,
+          company: {
+            include: {
+              contacts: {
+                orderBy: [{ isPrimaryContact: "desc" }, { lastName: "asc" }],
+              },
+            },
+          },
+          contacts: true,
+          owner: true,
+          activities: {
+            orderBy: { createdAt: "desc" },
+            include: { owner: { select: { id: true, name: true } } },
+          },
+          notes: true,
+        },
+      });
+      return NextResponse.json(deal);
+    }
 
     // If only updating demoCompleted (no stage change)
     if (!stageId && demoCompleted !== undefined) {
