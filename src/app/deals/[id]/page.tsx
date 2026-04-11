@@ -734,12 +734,6 @@ export default function DealDetailPage() {
                     </p>
                   </div>
 
-                  <div>
-                    <p className="text-sm text-slate-600">Owner</p>
-                    <p className="text-base font-medium text-slate-900">
-                      {deal.owner?.name || "Unassigned"}
-                    </p>
-                  </div>
                 </div>
               </div>
             </div>
