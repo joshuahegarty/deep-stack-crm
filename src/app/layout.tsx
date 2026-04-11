@@ -3,6 +3,7 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import Sidebar from "@/components/sidebar";
 import SessionProvider from "@/components/session-provider";
+import BuyerMessageNotifier from "@/components/buyer-message-notifier";
 import { ReactNode } from "react";
 
 const inter = Inter({
@@ -30,6 +31,7 @@ export default function RootLayout({
               {children}
             </main>
           </div>
+          <BuyerMessageNotifier />
         </SessionProvider>
       </body>
     </html>
