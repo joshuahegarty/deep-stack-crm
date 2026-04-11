@@ -29,11 +29,13 @@ model User {
   updatedAt      DateTime  @updatedAt
 
   // Relations
-  companies      Company[]
-  deals          Deal[]
-  activities     Activity[]
-  notes          Note[]
-  stageChanges   DealStageHistory[]
+  companies         Company[]
+  deals             Deal[]
+  activities        Activity[]
+  notes             Note[]
+  stageChanges      DealStageHistory[]
+  salesRoomsOwned   SalesRoom[]
+  resourceItemsOwned ResourceLibraryItem[]
 
   @@map("users")
 }
@@ -145,6 +147,7 @@ model Company {
   activities  Activity[]
   notes       Note[]
   tags        CompanyTag[]
+  salesRooms  SalesRoom[]
 
   @@index([ownerId])
   @@index([name])
@@ -267,6 +270,7 @@ model Deal {
   activities    Activity[]
   notes         Note[]
   stageHistory  DealStageHistory[]
+  salesRooms    SalesRoom[]
 
   @@index([ownerId])
   @@index([stageId])
@@ -368,3 +372,229 @@ model Note {
   @@index([dealId])
   @@map("notes")
 }
+
+// ─── Sales Rooms ──────────────────────────────────────────────────────────────
+// Buyer-facing collaborative spaces tied to a deal. Each room has an ordered
+// stack of content blocks (welcome, docs, videos, rate cards, transcripts,
+// mutual action plan) rendered to a shareable public URL, and every interaction
+// from the buyer side is tracked as a SalesRoomEvent for heat-score analytics.
+
+model SalesRoom {
+  id            String          @id @default(uuid())
+  slug          String          @unique // used in public /r/[slug] URL
+  title         String
+  subtitle      String?
+  status        SalesRoomStatus @default(DRAFT)
+  heatScore     Int             @default(0) // 0-100, recomputed from events
+  lastActivityAt DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  // Relations — rooms are per-deal, company derived from the deal but stored
+  // directly for fast list queries and to survive deal deletion
+  deal      Deal?    @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  dealId    String?
+  company   Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  companyId String?
+  owner     User?    @relation(fields: [ownerId], references: [id])
+  ownerId   String?
+
+  blocks   SalesRoomBlock[]
+  visitors SalesRoomVisitor[]
+  events   SalesRoomEvent[]
+  mapItems SalesRoomMapItem[]
+
+  @@index([slug])
+  @@index([dealId])
+  @@index([companyId])
+  @@index([ownerId])
+  @@index([status])
+  @@map("sales_rooms")
+}
+
+enum SalesRoomStatus {
+  DRAFT      // still being built, link not yet shared
+  ACTIVE     // live, being shared with the buyer
+  WON        // deal closed won — archive but keep accessible
+  LOST       // deal closed lost
+  ARCHIVED   // manually archived by owner
+}
+
+model SalesRoomBlock {
+  id          String             @id @default(uuid())
+  room        SalesRoom          @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  roomId      String
+  type        SalesRoomBlockType
+  title       String
+  order       Int                @default(0)
+
+  // Payload — we use one nullable column per content shape rather than a
+  // JSON blob so Prisma types stay sharp. Only one should be populated per block.
+  bodyMarkdown    String?  // welcome, notes, next-steps text
+  fileUrl         String?  // hosted document URL (pdf, docx, link-out)
+  fileName        String?
+  fileSizeBytes   Int?
+  videoUrl        String?  // YouTube, Loom, Vimeo embed URL
+  videoThumbnail  String?
+  rateCardJson    Json?    // structured pricing rows for rate-card block
+  transcriptText  String?  // raw transcript text for TRANSCRIPT block
+
+  // Optional link back to a reusable library item so updates to the library
+  // can cascade (future phase). Null if the block is deal-specific.
+  libraryItem   ResourceLibraryItem? @relation(fields: [libraryItemId], references: [id])
+  libraryItemId String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([roomId])
+  @@index([libraryItemId])
+  @@map("sales_room_blocks")
+}
+
+enum SalesRoomBlockType {
+  WELCOME     // intro message from the seller
+  DOCUMENT    // hosted file
+  VIDEO       // embed (YouTube/Loom/Vimeo)
+  RATE_CARD   // structured pricing
+  TRANSCRIPT  // AI call/demo transcript
+  NEXT_STEPS  // text block summarising the next actions
+  CUSTOM      // free-form markdown
+}
+
+// ─── Resource Library ────────────────────────────────────────────────────────
+// Admin-curated catalogue of reusable content that can be dropped into any
+// sales room. Sales users select from this list during the create-room flow.
+
+model ResourceLibraryItem {
+  id          String                   @id @default(uuid())
+  title       String
+  description String?
+  type        SalesRoomBlockType       // mirrors block types so items drop in cleanly
+  category    ResourceLibraryCategory? // loose grouping e.g. "Onboarding", "Pricing"
+  tags        String[]                 @default([])
+
+  // Same payload shape as SalesRoomBlock — only one should be populated
+  bodyMarkdown   String?
+  fileUrl        String?
+  fileName       String?
+  fileSizeBytes  Int?
+  videoUrl       String?
+  videoThumbnail String?
+  rateCardJson   Json?
+
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner   User?  @relation(fields: [ownerId], references: [id])
+  ownerId String?
+
+  blocks SalesRoomBlock[]
+
+  @@index([type])
+  @@index([category])
+  @@index([isActive])
+  @@map("resource_library_items")
+}
+
+enum ResourceLibraryCategory {
+  OVERVIEW       // About us, one-pagers
+  CASE_STUDY     // Customer stories, testimonials
+  PRICING        // Rate cards, pricing guides
+  ONBOARDING     // Implementation and go-live content
+  TECHNICAL      // Integration docs, API guides
+  LEGAL          // Sample contracts, SLAs
+  MARKETING      // Brochures, explainer videos
+  OTHER
+}
+
+// ─── Mutual Action Plan ──────────────────────────────────────────────────────
+// Phase 1: simple checklist of tasks tied to a room. Each item has an owner
+// side (seller or buyer), a due date, and a done flag.
+
+model SalesRoomMapItem {
+  id          String        @id @default(uuid())
+  room        SalesRoom     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  roomId      String
+  title       String
+  description String?
+  ownerSide   MapOwnerSide  @default(SELLER)
+  dueDate     DateTime?
+  isDone      Boolean       @default(false)
+  doneAt      DateTime?
+  order       Int           @default(0)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([roomId])
+  @@map("sales_room_map_items")
+}
+
+enum MapOwnerSide {
+  SELLER
+  BUYER
+}
+
+// ─── Sales Room Visitors ─────────────────────────────────────────────────────
+// Every identified person who enters a room. Soft email gate on first visit,
+// so some visitors may be anonymous until they choose to identify themselves.
+
+model SalesRoomVisitor {
+  id           String    @id @default(uuid())
+  room         SalesRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  roomId       String
+  email        String?   // null if visitor skipped the soft gate
+  name         String?
+  jobTitle     String?
+  firstSeenAt  DateTime  @default(now())
+  lastSeenAt   DateTime  @default(now())
+  visitCount   Int       @default(1)
+  anonymousKey String?   // stable cookie id for anonymous visits
+
+  events SalesRoomEvent[]
+
+  @@unique([roomId, email])
+  @@unique([roomId, anonymousKey])
+  @@index([roomId])
+  @@map("sales_room_visitors")
+}
+
+// ─── Sales Room Events ───────────────────────────────────────────────────────
+// Raw activity stream. Feeds heat score, visitor timeline, and the upcoming
+// "new stakeholder" and "cooling" notifications.
+
+model SalesRoomEvent {
+  id        String              @id @default(uuid())
+  room      SalesRoom           @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  roomId    String
+  visitor   SalesRoomVisitor?   @relation(fields: [visitorId], references: [id], onDelete: SetNull)
+  visitorId String?
+  type      SalesRoomEventType
+  blockId   String?             // optional pointer to the block involved
+  payload   Json?               // free-form: watch %, referrer, etc.
+  createdAt DateTime            @default(now())
+
+  @@index([roomId])
+  @@index([visitorId])
+  @@index([type])
+  @@index([createdAt])
+  @@map("sales_room_events")
+}
+
+enum SalesRoomEventType {
+  ROOM_OPENED
+  BLOCK_VIEWED
+  DOC_DOWNLOADED
+  VIDEO_STARTED
+  VIDEO_PROGRESS
+  VIDEO_COMPLETED
+  RATE_CARD_VIEWED
+  TRANSCRIPT_VIEWED
+  MAP_ITEM_TOGGLED
+  CTA_CLICKED
+  COMMENT_ADDED
+  ROOM_FORWARDED
+  VISITOR_IDENTIFIED
+}
+

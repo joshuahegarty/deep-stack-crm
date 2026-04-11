@@ -4,10 +4,12 @@ import { useEffect, useState, useCallback } from "react";
 import { useRouter, useParams } from "next/navigation";
 import PageHeader from "@/components/page-header";
 import Badge from "@/components/badge";
+import SalesRoomModal from "@/components/sales-room-modal";
 import {
   ChevronLeft, Building2, DollarSign, Target, Package,
   Globe, Phone, Mail, ExternalLink, Clock, ArrowRight,
-  CheckCircle2, XCircle, HelpCircle, UserCircle2, Pencil, Check, X
+  CheckCircle2, XCircle, HelpCircle, UserCircle2, Pencil, Check, X,
+  DoorOpen
 } from "lucide-react";
 import { format, formatDistanceToNow } from "date-fns";
 
@@ -114,6 +116,7 @@ export default function DealDetailPage() {
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleInput, setTitleInput] = useState("");
   const [savingTitle, setSavingTitle] = useState(false);
+  const [showRoomModal, setShowRoomModal] = useState(false);
 
   // Demo confirmation modal state
   const [showDemoModal, setShowDemoModal] = useState(false);
@@ -500,6 +503,14 @@ export default function DealDetailPage() {
         }
         action={
           <div className="flex items-center gap-3">
+            <button
+              onClick={() => setShowRoomModal(true)}
+              className="flex items-center gap-2 px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium shadow-sm"
+              title="Open sales rooms for this deal"
+            >
+              <DoorOpen className="w-4 h-4" />
+              Sales room
+            </button>
             <div
               className={`flex items-center gap-2 px-3 py-2 rounded-lg border-2 ${
                 deal.owner
@@ -636,6 +647,15 @@ export default function DealDetailPage() {
           </div>
         </div>
       )}
+
+      {/* Sales Room Modal */}
+      <SalesRoomModal
+        dealId={dealId}
+        dealTitle={deal.title}
+        companyName={deal.company?.name}
+        open={showRoomModal}
+        onClose={() => setShowRoomModal(false)}
+      />
 
       <div className="p-8">
         <button

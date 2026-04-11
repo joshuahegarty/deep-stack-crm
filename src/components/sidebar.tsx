@@ -12,6 +12,7 @@ import {
   BarChart3,
   Settings,
   LogOut,
+  DoorOpen,
 } from "lucide-react";
 
 interface NavItem {
@@ -47,6 +48,11 @@ const navItems: NavItem[] = [
     icon: <CheckSquare className="w-5 h-5" />,
   },
   {
+    href: "/sales-rooms",
+    label: "Sales Rooms",
+    icon: <DoorOpen className="w-5 h-5" />,
+  },
+  {
     href: "/reports",
     label: "Reports",
     icon: <BarChart3 className="w-5 h-5" />,
@@ -64,8 +70,9 @@ export default function Sidebar() {
 
   const isAuthPage =
     pathname.startsWith("/login") || pathname.startsWith("/register");
+  const isPublicRoom = pathname.startsWith("/r/");
 
-  if (isAuthPage) {
+  if (isAuthPage || isPublicRoom) {
     return null;
   }
 

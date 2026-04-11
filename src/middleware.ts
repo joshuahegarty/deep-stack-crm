@@ -8,12 +8,18 @@ import { NextRequest, NextResponse } from "next/server";
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Always allow auth API routes and login/register pages
+  // Always allow auth API routes, login/register, and the public sales room
+  // page (plus its public API endpoints). Buyer-facing room URLs must work
+  // without any CRM login.
   if (
     pathname.startsWith("/api/auth") ||
     pathname.startsWith("/api/health") ||
     pathname.startsWith("/login") ||
-    pathname.startsWith("/register")
+    pathname.startsWith("/register") ||
+    pathname.startsWith("/r/") ||
+    pathname.startsWith("/api/sales-rooms/by-slug/") ||
+    /^\/api\/sales-rooms\/[^/]+\/events\/?$/.test(pathname) ||
+    /^\/api\/sales-rooms\/[^/]+\/visitors\/?$/.test(pathname)
   ) {
     return NextResponse.next();
   }
