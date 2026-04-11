@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import PageHeader from "@/components/page-header";
-import { Plus, GripVertical, Building2, ChevronLeft, ChevronRight, X, Pencil, Save, Loader2 } from "lucide-react";
+import { Plus, GripVertical, Building2, ChevronLeft, ChevronRight, X, Pencil, Save, Loader2, Search, User } from "lucide-react";
 
 interface Company {
   id: string;
@@ -58,6 +58,10 @@ export default function DealsPage() {
   // Demo confirmation modal state
   const [showDemoModal, setShowDemoModal] = useState(false);
   const [pendingDrop, setPendingDrop] = useState<{ deal: Deal; oldStageId: string; newStageId: string } | null>(null);
+
+  // Search + owner filter
+  const [searchQuery, setSearchQuery] = useState("");
+  const [ownerFilter, setOwnerFilter] = useState<string>("all");
 
   // Company quick-edit panel state
   const [editingCompany, setEditingCompany] = useState<Company | null>(null);
@@ -340,30 +344,59 @@ export default function DealsPage() {
 
   // ─── Helpers ────────────────────────────────────────────────────────────────
 
+  // Unique list of deal owners for the assignee dropdown, built from whatever
+  // deals are currently loaded so we never show owners who have no deals.
+  const uniqueOwners = Array.from(
+    new Set(
+      Object.values(deals)
+        .flat()
+        .map((d) => d.owner?.name)
+        .filter((n): n is string => !!n)
+    )
+  ).sort();
+
+  // Apply search + owner filter to produce the map the kanban actually renders.
+  const q = searchQuery.trim().toLowerCase();
+  const matchesFilter = (d: Deal): boolean => {
+    if (ownerFilter !== "all" && d.owner?.name !== ownerFilter) return false;
+    if (!q) return true;
+    return (
+      d.title.toLowerCase().includes(q) ||
+      (d.company?.name || "").toLowerCase().includes(q) ||
+      (d.owner?.name || "").toLowerCase().includes(q)
+    );
+  };
+  const filteredDeals: Record<string, Deal[]> = Object.fromEntries(
+    Object.entries(deals).map(([stageId, stageDeals]) => [
+      stageId,
+      stageDeals.filter(matchesFilter),
+    ])
+  );
+
   const getStageTotal = (stageId: string): number => {
-    return (deals[stageId] || []).reduce((sum, d) => sum + (d.value || 0), 0);
+    return (filteredDeals[stageId] || []).reduce((sum, d) => sum + (d.value || 0), 0);
   };
 
   const getStageWeighted = (stageId: string): number => {
     const stage = stages.find((s) => s.id === stageId);
     const prob = stage?.probability ?? 50;
-    return (deals[stageId] || []).reduce((sum, d) => sum + ((d.value || 0) * prob) / 100, 0);
+    return (filteredDeals[stageId] || []).reduce((sum, d) => sum + ((d.value || 0) * prob) / 100, 0);
   };
 
   const getStageCount = (stageId: string): number => {
-    return (deals[stageId] || []).length;
+    return (filteredDeals[stageId] || []).length;
   };
 
   const getTotalPipelineValue = (): number => {
-    return Object.values(deals).flat().reduce((sum, d) => sum + (d.value || 0), 0);
+    return Object.values(filteredDeals).flat().reduce((sum, d) => sum + (d.value || 0), 0);
   };
 
   const getTotalWeightedValue = (): number => {
-    return Object.keys(deals).reduce((sum, stageId) => sum + getStageWeighted(stageId), 0);
+    return Object.keys(filteredDeals).reduce((sum, stageId) => sum + getStageWeighted(stageId), 0);
   };
 
   const getTotalDealCount = (): number => {
-    return Object.values(deals).flat().length;
+    return Object.values(filteredDeals).flat().length;
   };
 
   const priorityColour = (priority?: string) => {
@@ -404,7 +437,7 @@ export default function DealsPage() {
       />
 
       {/* Summary Bar */}
-      <div className="px-8 py-3 bg-white border-b border-slate-200 flex items-center gap-8">
+      <div className="px-8 py-3 bg-white border-b border-slate-200 flex items-center gap-6 flex-wrap">
         <div>
           <span className="text-sm text-slate-500">Total Deals</span>
           <span className="ml-2 text-sm font-semibold text-slate-900">
@@ -423,7 +456,61 @@ export default function DealsPage() {
             £{getTotalWeightedValue().toLocaleString("en-GB", { maximumFractionDigits: 0 })}
           </span>
         </div>
-        <div className="flex-1" />
+
+        {/* Search */}
+        <div className="relative ml-auto">
+          <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search deals, companies, owners…"
+            className="pl-8 pr-8 py-1.5 w-64 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+          />
+          {searchQuery && (
+            <button
+              onClick={() => setSearchQuery("")}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              title="Clear search"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        {/* Owner filter */}
+        <div className="relative">
+          <User className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <select
+            value={ownerFilter}
+            onChange={(e) => setOwnerFilter(e.target.value)}
+            className={`pl-8 pr-8 py-1.5 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 appearance-none bg-white ${
+              ownerFilter !== "all"
+                ? "border-indigo-400 text-indigo-700 font-medium"
+                : "border-slate-300 text-slate-700"
+            }`}
+          >
+            <option value="all">All assignees</option>
+            {uniqueOwners.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {(searchQuery || ownerFilter !== "all") && (
+          <button
+            onClick={() => {
+              setSearchQuery("");
+              setOwnerFilter("all");
+            }}
+            className="text-xs text-slate-500 hover:text-slate-700 underline"
+          >
+            Clear filters
+          </button>
+        )}
+
         <div className="flex gap-1">
           <button
             onClick={() => scroll("left")}
@@ -500,7 +587,7 @@ export default function DealsPage() {
 
                 {/* Cards Area */}
                 <div className="flex-1 overflow-y-auto p-2 space-y-2 min-h-0">
-                  {(deals[stage.id] || []).map((deal) => (
+                  {(filteredDeals[stage.id] || []).map((deal) => (
                     <div
                       key={deal.id}
                       draggable
