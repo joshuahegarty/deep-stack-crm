@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import PageHeader from "@/components/page-header";
 import Badge from "@/components/badge";
 import {
   Settings, Users, GitBranch, Plus, Pencil, Trash2, X, Check,
-  Save, Shield, ChevronUp, ChevronDown, AlertTriangle, User,
+  Save, Shield, ChevronUp, ChevronDown, AlertTriangle, User, Library,
 } from "lucide-react";
 
 // ── Types ──
@@ -842,6 +843,13 @@ export default function SettingsPage() {
                 {tab.label}
               </button>
             ))}
+            <Link
+              href="/settings/resource-library"
+              className="flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors"
+            >
+              <Library className="w-4 h-4" />
+              Resource Library
+            </Link>
           </div>
         }
       />
