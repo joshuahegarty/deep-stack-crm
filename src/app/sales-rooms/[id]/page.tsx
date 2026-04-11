@@ -8,17 +8,18 @@
  *   - Visitor list with last-seen and visit counts
  *   - Per-block engagement (how many views each block has had)
  *   - Recent activity timeline
- *   - Mutual action plan checklist with inline toggle
  *
- * Editing of blocks themselves (reordering, updating, adding after creation)
- * is scoped out of phase 1 — this page is read-mostly, with light edits for
- * status, title, and MAP items. Later phases will flesh out inline editing.
+ * Block editing: Phase 2 adds the ability to add, delete, and reorder blocks
+ * directly on this page using native HTML5 drag-and-drop. Block payload edits
+ * still go through the detail page (for MAP items) or block-specific UI in
+ * future phases — right now blocks are create-once, delete-or-reorder.
  */
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import PageHeader from "@/components/page-header";
+import BlockForm, { type BlockPayload } from "@/components/block-form";
 import {
   ChevronLeft,
   ExternalLink,
@@ -31,12 +32,16 @@ import {
   Eye,
   FileText,
   Video,
+  Image as ImageIcon,
   DollarSign,
   ScrollText,
   ListChecks,
   Sparkles,
   Pencil,
   X as XIcon,
+  Plus,
+  Trash2,
+  GripVertical,
 } from "lucide-react";
 import { format, formatDistanceToNow } from "date-fns";
 
@@ -103,6 +108,7 @@ const BLOCK_ICON: Record<string, React.ReactNode> = {
   WELCOME: <Sparkles className="w-4 h-4" />,
   DOCUMENT: <FileText className="w-4 h-4" />,
   VIDEO: <Video className="w-4 h-4" />,
+  IMAGE: <ImageIcon className="w-4 h-4" />,
   RATE_CARD: <DollarSign className="w-4 h-4" />,
   TRANSCRIPT: <ScrollText className="w-4 h-4" />,
   NEXT_STEPS: <ListChecks className="w-4 h-4" />,
@@ -138,6 +144,12 @@ export default function SalesRoomDetailPage() {
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleInput, setTitleInput] = useState("");
   const [savingTitle, setSavingTitle] = useState(false);
+
+  // Block editor state
+  const [showAddBlock, setShowAddBlock] = useState(false);
+  const [savingBlock, setSavingBlock] = useState(false);
+  const [dragBlockId, setDragBlockId] = useState<string | null>(null);
+  const [dropTargetId, setDropTargetId] = useState<string | null>(null);
 
   const fetchRoom = async () => {
     setLoading(true);
@@ -221,6 +233,100 @@ export default function SalesRoomDetailPage() {
       setError(err instanceof Error ? err.message : "Failed to save title");
     } finally {
       setSavingTitle(false);
+    }
+  };
+
+  // ─── Block editor handlers ────────────────────────────────────────────
+
+  const addBlock = async (block: BlockPayload) => {
+    if (!room) return;
+    setSavingBlock(true);
+    try {
+      const res = await fetch(`/api/sales-rooms/${roomId}/blocks`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(block),
+      });
+      if (!res.ok) throw new Error("Failed to add block");
+      const created = await res.json();
+      setRoom((prev) =>
+        prev ? { ...prev, blocks: [...prev.blocks, created] } : prev
+      );
+      setShowAddBlock(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to add block");
+    } finally {
+      setSavingBlock(false);
+    }
+  };
+
+  const deleteBlock = async (blockId: string) => {
+    if (!room) return;
+    if (!confirm("Delete this block? The buyer will no longer see it.")) return;
+    try {
+      const res = await fetch(`/api/sales-rooms/${roomId}/blocks/${blockId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error("Failed to delete block");
+      setRoom((prev) =>
+        prev ? { ...prev, blocks: prev.blocks.filter((b) => b.id !== blockId) } : prev
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete block");
+    }
+  };
+
+  // Drag-and-drop reorder using native HTML5 DnD so we don't take a lib
+  // dependency. The list item that's being dragged sets dragBlockId on
+  // dragStart, the target sets dropTargetId on dragOver for a subtle
+  // indicator line, and drop reorders the array + fires the API call.
+  const handleDragStart = (blockId: string) => {
+    setDragBlockId(blockId);
+  };
+
+  const handleDragOver = (e: React.DragEvent, blockId: string) => {
+    e.preventDefault();
+    if (blockId !== dropTargetId) setDropTargetId(blockId);
+  };
+
+  const handleDragEnd = () => {
+    setDragBlockId(null);
+    setDropTargetId(null);
+  };
+
+  const handleDrop = async (targetId: string) => {
+    if (!room || !dragBlockId || dragBlockId === targetId) {
+      setDragBlockId(null);
+      setDropTargetId(null);
+      return;
+    }
+
+    const fromIdx = room.blocks.findIndex((b) => b.id === dragBlockId);
+    const toIdx = room.blocks.findIndex((b) => b.id === targetId);
+    if (fromIdx === -1 || toIdx === -1) return;
+
+    // Optimistic: reorder locally first, then send to API.
+    const next = [...room.blocks];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+
+    setRoom((prev) => (prev ? { ...prev, blocks: next } : prev));
+    setDragBlockId(null);
+    setDropTargetId(null);
+
+    try {
+      const res = await fetch(`/api/sales-rooms/${roomId}/blocks/reorder`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ order: next.map((b) => b.id) }),
+      });
+      if (!res.ok) throw new Error("Failed to save new order");
+      const reordered = await res.json();
+      setRoom((prev) => (prev ? { ...prev, blocks: reordered } : prev));
+    } catch (err) {
+      // Revert on error
+      setError(err instanceof Error ? err.message : "Failed to reorder");
+      fetchRoom();
     }
   };
 
@@ -461,21 +567,67 @@ export default function SalesRoomDetailPage() {
                   <DoorOpen className="w-4 h-4 text-slate-500" />
                   Blocks ({room.blocks.length})
                 </h2>
-                <span className="text-xs text-slate-500">
-                  Views counted from the last 100 events
-                </span>
+                <div className="flex items-center gap-3">
+                  <span className="text-xs text-slate-500 hidden md:inline">
+                    Drag to reorder · views from last 100 events
+                  </span>
+                  {!showAddBlock && (
+                    <button
+                      onClick={() => setShowAddBlock(true)}
+                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Add block
+                    </button>
+                  )}
+                </div>
               </div>
+
+              {/* Add-block form, inline above the list */}
+              {showAddBlock && (
+                <div className="p-4 border-b border-slate-100 bg-slate-50">
+                  {savingBlock ? (
+                    <div className="text-sm text-slate-500 text-center py-4">
+                      Saving block…
+                    </div>
+                  ) : (
+                    <BlockForm
+                      onSubmit={addBlock}
+                      onCancel={() => setShowAddBlock(false)}
+                      submitLabel="Add to room"
+                      compact
+                    />
+                  )}
+                </div>
+              )}
+
               {room.blocks.length === 0 ? (
-                <div className="p-6 text-sm text-slate-500 text-center">No blocks yet.</div>
+                <div className="p-6 text-sm text-slate-500 text-center">
+                  No blocks yet. Click &quot;Add block&quot; to get started.
+                </div>
               ) : (
                 <ul className="divide-y divide-slate-100">
                   {room.blocks.map((b) => (
-                    <li key={b.id} className="px-4 py-3 flex items-center justify-between">
-                      <div className="flex items-center gap-3 min-w-0">
+                    <li
+                      key={b.id}
+                      draggable
+                      onDragStart={() => handleDragStart(b.id)}
+                      onDragOver={(e) => handleDragOver(e, b.id)}
+                      onDragEnd={handleDragEnd}
+                      onDrop={() => handleDrop(b.id)}
+                      className={`px-4 py-3 flex items-center justify-between transition-colors ${
+                        dragBlockId === b.id ? "opacity-40" : ""
+                      } ${
+                        dropTargetId === b.id && dragBlockId !== b.id
+                          ? "bg-indigo-50 border-l-4 border-indigo-500 -ml-1"
+                          : ""
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <GripVertical className="w-4 h-4 text-slate-300 cursor-grab active:cursor-grabbing flex-shrink-0" />
                         <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center flex-shrink-0">
                           {BLOCK_ICON[b.type] || <FileText className="w-4 h-4" />}
                         </div>
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <div className="text-sm font-medium text-slate-900 truncate">
                             {b.title}
                           </div>
@@ -484,9 +636,20 @@ export default function SalesRoomDetailPage() {
                           </div>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1 text-xs text-slate-500 flex-shrink-0 ml-4">
-                        <Eye className="w-3.5 h-3.5" />
-                        <span className="font-semibold">{blockViews.get(b.id) || 0}</span>
+                      <div className="flex items-center gap-3 flex-shrink-0 ml-4">
+                        <div className="flex items-center gap-1 text-xs text-slate-500">
+                          <Eye className="w-3.5 h-3.5" />
+                          <span className="font-semibold">
+                            {blockViews.get(b.id) || 0}
+                          </span>
+                        </div>
+                        <button
+                          onClick={() => deleteBlock(b.id)}
+                          className="p-1.5 rounded text-slate-400 hover:text-red-600 hover:bg-red-50"
+                          title="Delete block"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     </li>
                   ))}

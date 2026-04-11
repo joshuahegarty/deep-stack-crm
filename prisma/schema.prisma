@@ -438,6 +438,9 @@ model SalesRoomBlock {
   videoThumbnail  String?
   rateCardJson    Json?    // structured pricing rows for rate-card block
   transcriptText  String?  // raw transcript text for TRANSCRIPT block
+  imageUrl        String?  // hosted image URL (e.g. S3, Cloudinary)
+  imageAlt        String?  // accessibility alt text
+  imageCaption    String?  // optional caption shown under the image
 
   // Optional link back to a reusable library item so updates to the library
   // can cascade (future phase). Null if the block is deal-specific.
@@ -456,6 +459,7 @@ enum SalesRoomBlockType {
   WELCOME     // intro message from the seller
   DOCUMENT    // hosted file
   VIDEO       // embed (YouTube/Loom/Vimeo)
+  IMAGE       // hosted image
   RATE_CARD   // structured pricing
   TRANSCRIPT  // AI call/demo transcript
   NEXT_STEPS  // text block summarising the next actions
@@ -482,6 +486,9 @@ model ResourceLibraryItem {
   videoUrl       String?
   videoThumbnail String?
   rateCardJson   Json?
+  imageUrl       String?
+  imageAlt       String?
+  imageCaption   String?
 
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())

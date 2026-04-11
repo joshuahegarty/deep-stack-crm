@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams } from "next/navigation";
 import {
   FileText, Play, PoundSterling, Mic, CheckCircle2, ArrowRight,
-  Download, Mail, Building2, Sparkles,
+  Download, Mail, Building2, Sparkles, Image as ImageIcon,
 } from "lucide-react";
 
 // ─── Types (shape mirrors the public by-slug API response) ──────────────────
@@ -13,6 +13,7 @@ type BlockType =
   | "WELCOME"
   | "DOCUMENT"
   | "VIDEO"
+  | "IMAGE"
   | "RATE_CARD"
   | "TRANSCRIPT"
   | "NEXT_STEPS"
@@ -29,6 +30,9 @@ interface Block {
   fileSizeBytes: number | null;
   videoUrl: string | null;
   videoThumbnail: string | null;
+  imageUrl: string | null;
+  imageAlt: string | null;
+  imageCaption: string | null;
   transcriptText: string | null;
   rateCardJson: unknown;
 }
@@ -481,6 +485,7 @@ function BlockCard({
     WELCOME: <Sparkles className="w-5 h-5 text-indigo-600" />,
     DOCUMENT: <FileText className="w-5 h-5 text-indigo-600" />,
     VIDEO: <Play className="w-5 h-5 text-indigo-600" />,
+    IMAGE: <ImageIcon className="w-5 h-5 text-indigo-600" />,
     RATE_CARD: <PoundSterling className="w-5 h-5 text-indigo-600" />,
     TRANSCRIPT: <Mic className="w-5 h-5 text-indigo-600" />,
     NEXT_STEPS: <ArrowRight className="w-5 h-5 text-indigo-600" />,
@@ -532,6 +537,22 @@ function BlockCard({
           </div>
           <Download className="w-5 h-5 text-slate-400 flex-shrink-0" />
         </a>
+      )}
+
+      {block.type === "IMAGE" && block.imageUrl && (
+        <figure className="rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={block.imageUrl}
+            alt={block.imageAlt || block.title}
+            className="w-full h-auto max-h-[600px] object-contain mx-auto"
+          />
+          {block.imageCaption && (
+            <figcaption className="text-xs text-slate-500 text-center py-2 px-3 border-t border-slate-200 bg-white">
+              {block.imageCaption}
+            </figcaption>
+          )}
+        </figure>
       )}
 
       {block.type === "VIDEO" && block.videoUrl && (

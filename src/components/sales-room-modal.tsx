@@ -5,15 +5,34 @@
  *
  * Used from the deal detail page. Shows any existing sales rooms for the deal
  * (with their heat status and a copy-link button) and a form to spin up a new
- * room from the admin-curated resource library.
+ * room. The create flow supports both:
+ *   - picking from the admin-curated resource library, and
+ *   - composing fresh inline blocks (text, video, image, doc, rate card, etc.)
  *
- * The form is intentionally lightweight — just title / subtitle / library
- * item picker — because Phase 1 covers the core create flow. More advanced
- * block editing lives on the room detail page.
+ * Inline blocks are staged locally until the user submits; they're sent as
+ * part of the POST /api/sales-rooms payload and rendered in the order they
+ * were added.
  */
 
 import { useEffect, useState } from "react";
-import { X, Plus, Copy, Check, ExternalLink, DoorOpen, Loader2 } from "lucide-react";
+import {
+  X,
+  Plus,
+  Copy,
+  Check,
+  ExternalLink,
+  DoorOpen,
+  Loader2,
+  Trash2,
+  FileText,
+  Video,
+  Image as ImageIcon,
+  DollarSign,
+  ScrollText,
+  ListChecks,
+  Sparkles,
+} from "lucide-react";
+import BlockForm, { type BlockPayload, type BlockType } from "./block-form";
 
 interface LibraryItem {
   id: string;
@@ -59,6 +78,8 @@ export default function SalesRoomModal({
   const [title, setTitle] = useState("");
   const [subtitle, setSubtitle] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [inlineBlocks, setInlineBlocks] = useState<BlockPayload[]>([]);
+  const [showBlockForm, setShowBlockForm] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -70,6 +91,8 @@ export default function SalesRoomModal({
     setTitle(companyName ? `${companyName} — Sales Room` : `${dealTitle} — Sales Room`);
     setSubtitle("");
     setSelectedIds(new Set());
+    setInlineBlocks([]);
+    setShowBlockForm(false);
 
     // Fetch existing rooms for this deal
     setLoadingExisting(true);
@@ -111,6 +134,7 @@ export default function SalesRoomModal({
           title: title.trim() || undefined,
           subtitle: subtitle.trim() || undefined,
           libraryItemIds: Array.from(selectedIds),
+          blocks: inlineBlocks,
         }),
       });
       if (!res.ok) {
@@ -123,11 +147,43 @@ export default function SalesRoomModal({
       // score 0), so default to "cold".
       setExisting((prev) => [{ ...created, heatStatus: created.heatStatus || "cold" }, ...prev]);
       setSelectedIds(new Set());
+      setInlineBlocks([]);
+      setShowBlockForm(false);
       setSubtitle("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create room");
     } finally {
       setCreating(false);
+    }
+  };
+
+  const addInlineBlock = (block: BlockPayload) => {
+    setInlineBlocks((prev) => [...prev, block]);
+    setShowBlockForm(false);
+  };
+
+  const removeInlineBlock = (idx: number) => {
+    setInlineBlocks((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const blockIcon = (type: BlockType) => {
+    switch (type) {
+      case "WELCOME":
+        return <Sparkles className="w-3.5 h-3.5" />;
+      case "VIDEO":
+        return <Video className="w-3.5 h-3.5" />;
+      case "IMAGE":
+        return <ImageIcon className="w-3.5 h-3.5" />;
+      case "DOCUMENT":
+        return <FileText className="w-3.5 h-3.5" />;
+      case "RATE_CARD":
+        return <DollarSign className="w-3.5 h-3.5" />;
+      case "TRANSCRIPT":
+        return <ScrollText className="w-3.5 h-3.5" />;
+      case "NEXT_STEPS":
+        return <ListChecks className="w-3.5 h-3.5" />;
+      default:
+        return <FileText className="w-3.5 h-3.5" />;
     }
   };
 
@@ -333,6 +389,71 @@ export default function SalesRoomModal({
                 {selectedIds.size} item{selectedIds.size === 1 ? "" : "s"} selected
               </p>
             )}
+          </div>
+
+          {/* Inline blocks — text, video, image, etc. added on the fly */}
+          <div className="mb-4">
+            <div className="flex items-center justify-between mb-2">
+              <label className="block text-xs font-medium text-slate-600">
+                Add custom blocks
+              </label>
+              {!showBlockForm && (
+                <button
+                  type="button"
+                  onClick={() => setShowBlockForm(true)}
+                  className="flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-700"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Add block
+                </button>
+              )}
+            </div>
+
+            {inlineBlocks.length > 0 && (
+              <ul className="space-y-1.5 mb-3">
+                {inlineBlocks.map((b, idx) => (
+                  <li
+                    key={idx}
+                    className="flex items-center gap-2 p-2 border border-slate-200 rounded-lg bg-slate-50"
+                  >
+                    <span className="w-6 h-6 rounded bg-indigo-100 text-indigo-700 flex items-center justify-center flex-shrink-0">
+                      {blockIcon(b.type)}
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-medium text-slate-900 truncate">
+                        {b.title}
+                      </div>
+                      <div className="text-[10px] text-slate-500 uppercase tracking-wide">
+                        {b.type.replace(/_/g, " ")}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeInlineBlock(idx)}
+                      className="p-1.5 rounded text-slate-400 hover:text-red-600 hover:bg-red-50"
+                      title="Remove"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {showBlockForm ? (
+              <div className="border border-slate-200 rounded-lg p-3 bg-slate-50">
+                <BlockForm
+                  onSubmit={addInlineBlock}
+                  onCancel={() => setShowBlockForm(false)}
+                  submitLabel="Add to room"
+                  compact
+                />
+              </div>
+            ) : inlineBlocks.length === 0 ? (
+              <p className="text-xs text-slate-500 italic">
+                No custom blocks yet. Click &quot;Add block&quot; to add a text note, video,
+                image, or any other content type.
+              </p>
+            ) : null}
           </div>
 
           {error && (

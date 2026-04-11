@@ -58,7 +58,12 @@ interface InlineBlockInput {
   bodyMarkdown?: string;
   fileUrl?: string;
   fileName?: string;
+  fileSizeBytes?: number;
   videoUrl?: string;
+  videoThumbnail?: string;
+  imageUrl?: string;
+  imageAlt?: string;
+  imageCaption?: string;
   transcriptText?: string;
   rateCardJson?: unknown;
 }
@@ -127,6 +132,9 @@ export async function POST(request: NextRequest) {
       fileSizeBytes?: number | null;
       videoUrl?: string | null;
       videoThumbnail?: string | null;
+      imageUrl?: string | null;
+      imageAlt?: string | null;
+      imageCaption?: string | null;
       transcriptText?: string | null;
       rateCardJson?: unknown;
       libraryItemId?: string | null;
@@ -146,6 +154,9 @@ export async function POST(request: NextRequest) {
         fileSizeBytes: item.fileSizeBytes,
         videoUrl: item.videoUrl,
         videoThumbnail: item.videoThumbnail,
+        imageUrl: item.imageUrl,
+        imageAlt: item.imageAlt,
+        imageCaption: item.imageCaption,
         rateCardJson: item.rateCardJson,
         libraryItemId: item.id,
       });
@@ -159,7 +170,12 @@ export async function POST(request: NextRequest) {
         bodyMarkdown: b.bodyMarkdown ?? null,
         fileUrl: b.fileUrl ?? null,
         fileName: b.fileName ?? null,
+        fileSizeBytes: b.fileSizeBytes ?? null,
         videoUrl: b.videoUrl ?? null,
+        videoThumbnail: b.videoThumbnail ?? null,
+        imageUrl: b.imageUrl ?? null,
+        imageAlt: b.imageAlt ?? null,
+        imageCaption: b.imageCaption ?? null,
         transcriptText: b.transcriptText ?? null,
         rateCardJson: b.rateCardJson,
       });
@@ -195,6 +211,9 @@ export async function POST(request: NextRequest) {
             fileSizeBytes: b.fileSizeBytes ?? null,
             videoUrl: b.videoUrl ?? null,
             videoThumbnail: b.videoThumbnail ?? null,
+            imageUrl: b.imageUrl ?? null,
+            imageAlt: b.imageAlt ?? null,
+            imageCaption: b.imageCaption ?? null,
             transcriptText: b.transcriptText ?? null,
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             rateCardJson: (b.rateCardJson as any) ?? undefined,
