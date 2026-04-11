@@ -138,8 +138,8 @@ model Company {
   updatedAt             DateTime       @updatedAt
 
   // Relations
-  owner       User      @relation(fields: [ownerId], references: [id])
-  ownerId     String
+  owner       User?     @relation(fields: [ownerId], references: [id])
+  ownerId     String?
   contacts    Contact[]
   deals       Deal[]
   activities  Activity[]
@@ -259,8 +259,8 @@ model Deal {
   // Relations
   stage         PipelineStage      @relation(fields: [stageId], references: [id])
   stageId       String
-  owner         User               @relation(fields: [ownerId], references: [id])
-  ownerId       String
+  owner         User?              @relation(fields: [ownerId], references: [id])
+  ownerId       String?
   company       Company?           @relation(fields: [companyId], references: [id])
   companyId     String?
   contacts      Contact[]          @relation("ContactDeals")
