@@ -342,6 +342,34 @@ export default function DealsPage() {
     }
   }, []);
 
+  // Auto-scroll the kanban to the first stage column that contains deals
+  // matching the current filter. Fires whenever the filter changes so the
+  // user immediately sees their results instead of having to hunt for them.
+  useEffect(() => {
+    const filterActive = searchQuery.trim() !== "" || ownerFilter !== "all";
+    const container = scrollRef.current;
+    if (!container) return;
+
+    if (!filterActive) {
+      // Filters cleared → return to the start of the pipeline.
+      container.scrollTo({ left: 0, behavior: "smooth" });
+      return;
+    }
+
+    // Find the first stage column in DOM order that has matches.
+    const columns = container.querySelectorAll<HTMLElement>("[data-stage-id]");
+    for (const col of Array.from(columns)) {
+      const stageId = col.getAttribute("data-stage-id");
+      if (!stageId) continue;
+      if ((filteredDeals[stageId] || []).length > 0) {
+        const target = col.offsetLeft - 16; // small left padding
+        container.scrollTo({ left: Math.max(0, target), behavior: "smooth" });
+        break;
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchQuery, ownerFilter, loading]);
+
   // ─── Helpers ────────────────────────────────────────────────────────────────
 
   // Unique list of deal owners for the assignee dropdown, built from whatever
@@ -542,6 +570,7 @@ export default function DealsPage() {
             return (
               <div
                 key={stage.id}
+                data-stage-id={stage.id}
                 className={`flex-shrink-0 w-64 flex flex-col rounded-lg transition-all duration-200 ${
                   isOver ? "bg-indigo-50 ring-2 ring-indigo-300" : "bg-slate-100"
                 }`}
