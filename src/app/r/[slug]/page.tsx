@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams } from "next/navigation";
 import {
   FileText, Play, PoundSterling, Mic, CheckCircle2, ArrowRight,
-  Download, Mail, Building2, Sparkles, Image as ImageIcon,
+  Download, Mail, Sparkles, Image as ImageIcon,
   MessageSquare, Send, Loader2,
 } from "lucide-react";
 
@@ -441,15 +441,11 @@ export default function PublicRoomPage() {
             </div>
             <span>Deep CRM • Shared deal room</span>
           </div>
-          <h1 className="text-3xl font-bold text-slate-900">{room.title}</h1>
+          <h1 className="text-3xl font-bold text-slate-900">
+            {room.company?.name ? `${room.company.name} × Moov Parcel` : room.title}
+          </h1>
           {room.subtitle && (
             <p className="mt-2 text-slate-600">{room.subtitle}</p>
-          )}
-          {room.company && (
-            <div className="mt-3 flex items-center gap-2 text-sm text-slate-500">
-              <Building2 className="w-4 h-4" />
-              <span>{room.company.name}</span>
-            </div>
           )}
           {room.owner && (
             <div className="mt-1 flex items-center gap-2 text-sm text-slate-500">
@@ -557,8 +553,7 @@ export default function PublicRoomPage() {
               <div className="text-center py-8 px-3">
                 <MessageSquare className="w-8 h-8 text-slate-300 mx-auto mb-2" />
                 <p className="text-xs text-slate-500">
-                  No messages yet. Ask {room.owner?.name || "your contact"} anything
-                  about this proposal and they&rsquo;ll reply here.
+                  {`No messages yet. Ask ${room.owner?.name || "your contact"} anything about this proposal and they'll reply here.`}
                 </p>
               </div>
             ) : (
