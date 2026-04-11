@@ -250,6 +250,8 @@ model Deal {
   closedAt          DateTime?
   description       String?
   demoCompleted     DemoStatus    @default(NOT_SET)
+  lostReason        String?       // structured reason (e.g. "Price", "Timing")
+  lostNotes         String?       // free text detail captured when marking lost
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 

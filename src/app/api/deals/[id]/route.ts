@@ -140,7 +140,7 @@ export async function PATCH(
   try {
     const { id } = await params;
     const body = await request.json();
-    const { stageId, demoCompleted, note } = body;
+    const { stageId, demoCompleted, note, lostReason, lostNotes } = body;
 
     // If only updating demoCompleted (no stage change)
     if (!stageId && demoCompleted !== undefined) {
@@ -177,7 +177,18 @@ export async function PATCH(
       where: { id: stageId },
     });
 
-    // Update the deal and create audit trail in a single transaction
+    // Require a lost reason when moving into a Lost stage (new transitions only)
+    if (stage?.isLost && stageChanged && !lostReason) {
+      return NextResponse.json(
+        { error: "lostReason is required when marking a deal as Closed Lost" },
+        { status: 400 }
+      );
+    }
+
+    // Update the deal and create audit trail in a single transaction.
+    // IMPORTANT: return the same shape as GET so the client can safely
+    // merge the response into its existing state without losing nested
+    // relations like company.contacts, deal.contacts, activities, notes.
     const [deal] = await prisma.$transaction([
       prisma.deal.update({
         where: { id },
@@ -187,11 +198,31 @@ export async function PATCH(
           ...(stage?.isWon || stage?.isLost
             ? { closedAt: new Date() }
             : { closedAt: null }),
+          // Capture lost reason + notes on transition into a Lost stage;
+          // clear them again if the deal is moved out of Lost.
+          ...(stage?.isLost
+            ? {
+                lostReason: lostReason ?? undefined,
+                lostNotes: lostNotes ?? null,
+              }
+            : { lostReason: null, lostNotes: null }),
         },
         include: {
           stage: true,
-          company: true,
+          company: {
+            include: {
+              contacts: {
+                orderBy: [{ isPrimaryContact: "desc" }, { lastName: "asc" }],
+              },
+            },
+          },
+          contacts: true,
           owner: true,
+          activities: {
+            orderBy: { createdAt: "desc" },
+            include: { owner: { select: { id: true, name: true } } },
+          },
+          notes: true,
         },
       }),
       // Create stage history record only if stage actually changed

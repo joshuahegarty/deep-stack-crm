@@ -69,6 +69,8 @@ interface Deal {
   closedAt?: string;
   description?: string;
   demoCompleted: string;
+  lostReason?: string | null;
+  lostNotes?: string | null;
   stageId: string;
   stage: { id: string; name: string; isWon: boolean; isLost: boolean; probability: number; order: number };
   company?: Company | null;
@@ -111,6 +113,23 @@ export default function DealDetailPage() {
   // Demo confirmation modal state
   const [showDemoModal, setShowDemoModal] = useState(false);
   const [pendingStageId, setPendingStageId] = useState<string | null>(null);
+
+  // Closed Lost modal state
+  const [showLostModal, setShowLostModal] = useState(false);
+  const [pendingLostStageId, setPendingLostStageId] = useState<string | null>(null);
+  const [lostReasonInput, setLostReasonInput] = useState<string>("");
+  const [lostNotesInput, setLostNotesInput] = useState<string>("");
+
+  const LOST_REASONS = [
+    "Price too high",
+    "Went with competitor",
+    "Timing — not right now",
+    "No budget",
+    "Lost contact / ghosted",
+    "Not a fit",
+    "Internal decision changed",
+    "Other",
+  ];
 
   const fetchHistory = useCallback(async () => {
     try {
@@ -169,7 +188,13 @@ export default function DealDetailPage() {
     return targetStage.order >= demoCompletedStage.order;
   };
 
-  const executeStageChange = async (newStageId: string, demoStatus?: string, note?: string) => {
+  const executeStageChange = async (
+    newStageId: string,
+    demoStatus?: string,
+    note?: string,
+    lostReason?: string,
+    lostNotes?: string
+  ) => {
     if (!deal) return;
     setUpdatingStage(true);
     try {
@@ -180,24 +205,21 @@ export default function DealDetailPage() {
           stageId: newStageId,
           ...(demoStatus && { demoCompleted: demoStatus }),
           ...(note && { note }),
+          ...(lostReason && { lostReason }),
+          ...(lostNotes !== undefined && { lostNotes }),
         }),
       });
 
       if (!res.ok) throw new Error("Failed to update stage");
 
       const updatedDeal = await res.json();
-      const newStage = stages.find((s) => s.id === newStageId);
       setDeal({
-        ...deal,
         ...updatedDeal,
-        value: updatedDeal.value ? parseFloat(String(updatedDeal.value)) : undefined,
-        weeklyRevenue: updatedDeal.weeklyRevenue ? parseFloat(String(updatedDeal.weeklyRevenue)) : undefined,
-        weeklyMargin: updatedDeal.weeklyMargin ? parseFloat(String(updatedDeal.weeklyMargin)) : undefined,
-        stage: newStage
-          ? { ...newStage, isWon: updatedDeal.stage?.isWon ?? false, isLost: updatedDeal.stage?.isLost ?? false }
-          : deal.stage,
-        stageId: newStageId,
-        demoCompleted: updatedDeal.demoCompleted || deal.demoCompleted,
+        value: updatedDeal.value != null ? parseFloat(String(updatedDeal.value)) : undefined,
+        weeklyRevenue: updatedDeal.weeklyRevenue != null ? parseFloat(String(updatedDeal.weeklyRevenue)) : undefined,
+        weeklyMargin: updatedDeal.weeklyMargin != null ? parseFloat(String(updatedDeal.weeklyMargin)) : undefined,
+        parcelsPerWeek: updatedDeal.parcelsPerWeek ?? undefined,
+        marginPerShipment: updatedDeal.marginPerShipment != null ? parseFloat(String(updatedDeal.marginPerShipment)) : undefined,
       });
       // Refresh history after stage change
       fetchHistory();
@@ -210,6 +232,19 @@ export default function DealDetailPage() {
 
   const handleStageChange = async (newStageId: string) => {
     if (!deal) return;
+
+    // Moving into a Closed Lost stage — always capture a reason + notes first.
+    const targetStage = stages.find((s) => s.id === newStageId);
+    const targetName = targetStage?.name.toLowerCase() || "";
+    const movingToLost =
+      targetName.includes("closed lost") || targetName === "lost";
+    if (movingToLost && deal.stageId !== newStageId) {
+      setPendingLostStageId(newStageId);
+      setLostReasonInput("");
+      setLostNotesInput("");
+      setShowLostModal(true);
+      return;
+    }
 
     // If demo status hasn't been set and the target stage is at or past
     // "Demo Completed", always ask whether a demo happened — regardless
@@ -225,6 +260,22 @@ export default function DealDetailPage() {
     }
 
     await executeStageChange(newStageId);
+  };
+
+  const handleLostSubmit = async () => {
+    if (!pendingLostStageId || !lostReasonInput) return;
+    const stageId = pendingLostStageId;
+    const reason = lostReasonInput;
+    const notes = lostNotesInput;
+    setShowLostModal(false);
+    setPendingLostStageId(null);
+    await executeStageChange(
+      stageId,
+      undefined,
+      `Closed Lost — ${reason}${notes ? `: ${notes}` : ""}`,
+      reason,
+      notes
+    );
   };
 
   const handleDemoResponse = async (response: "YES" | "NO") => {
@@ -355,6 +406,68 @@ export default function DealDetailPage() {
             >
               Cancel
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Closed Lost Reason Modal */}
+      {showLostModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+          <div className="bg-white rounded-xl shadow-2xl p-6 max-w-md w-full mx-4">
+            <h3 className="text-base font-semibold text-slate-900 mb-1 flex items-center gap-2">
+              <XCircle className="w-5 h-5 text-red-600" />
+              Mark as Closed Lost
+            </h3>
+            <p className="text-sm text-slate-500 mb-5">
+              Capture why this deal was lost so we can learn from it.
+            </p>
+
+            <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5">
+              Reason <span className="text-red-500">*</span>
+            </label>
+            <select
+              value={lostReasonInput}
+              onChange={(e) => setLostReasonInput(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 mb-4 text-sm"
+            >
+              <option value="">— Select a reason —</option>
+              {LOST_REASONS.map((r) => (
+                <option key={r} value={r}>{r}</option>
+              ))}
+            </select>
+
+            <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5">
+              Notes
+            </label>
+            <textarea
+              value={lostNotesInput}
+              onChange={(e) => setLostNotesInput(e.target.value)}
+              rows={4}
+              placeholder="Any extra detail that will help us understand what happened…"
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 text-sm resize-none"
+            />
+
+            <div className="flex gap-3 mt-5">
+              <button
+                onClick={() => {
+                  setShowLostModal(false);
+                  setPendingLostStageId(null);
+                  setLostReasonInput("");
+                  setLostNotesInput("");
+                }}
+                className="flex-1 px-4 py-2.5 rounded-lg border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleLostSubmit}
+                disabled={!lostReasonInput}
+                className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-red-600 hover:bg-red-700 disabled:bg-red-300 disabled:cursor-not-allowed text-white text-sm font-medium transition-colors"
+              >
+                <XCircle className="w-4 h-4" />
+                Mark as Lost
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -513,6 +626,22 @@ export default function DealDetailPage() {
                       {getTimeInCurrentStage()}
                     </span>
                   </div>
+
+                  {/* Closed Lost reason (only shown when the deal is in a Lost stage) */}
+                  {deal.stage.isLost && deal.lostReason && (
+                    <div className="px-3 py-2.5 bg-red-50 rounded-lg border border-red-200">
+                      <div className="flex items-center gap-2 mb-1">
+                        <XCircle className="w-4 h-4 text-red-600" />
+                        <span className="text-xs font-semibold text-red-700 uppercase tracking-wide">
+                          Lost Reason
+                        </span>
+                      </div>
+                      <p className="text-sm font-medium text-red-900">{deal.lostReason}</p>
+                      {deal.lostNotes && (
+                        <p className="text-xs text-red-700 mt-1 whitespace-pre-wrap">{deal.lostNotes}</p>
+                      )}
+                    </div>
+                  )}
 
                   {deal.expectedCloseDate && (
                     <div>
