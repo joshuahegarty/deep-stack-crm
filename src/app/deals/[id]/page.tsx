@@ -7,7 +7,7 @@ import Badge from "@/components/badge";
 import {
   ChevronLeft, Building2, DollarSign, Target, Package,
   Globe, Phone, Mail, ExternalLink, Clock, ArrowRight,
-  CheckCircle2, XCircle, HelpCircle, UserCircle2
+  CheckCircle2, XCircle, HelpCircle, UserCircle2, Pencil, Check, X
 } from "lucide-react";
 import { format, formatDistanceToNow } from "date-fns";
 
@@ -111,6 +111,9 @@ export default function DealDetailPage() {
   const [updatingStage, setUpdatingStage] = useState(false);
   const [salesUsers, setSalesUsers] = useState<Array<{ id: string; name: string }>>([]);
   const [updatingOwner, setUpdatingOwner] = useState(false);
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleInput, setTitleInput] = useState("");
+  const [savingTitle, setSavingTitle] = useState(false);
 
   // Demo confirmation modal state
   const [showDemoModal, setShowDemoModal] = useState(false);
@@ -206,6 +209,49 @@ export default function DealDetailPage() {
       setError(err instanceof Error ? err.message : "Failed to update owner");
     } finally {
       setUpdatingOwner(false);
+    }
+  };
+
+  const startEditTitle = () => {
+    if (!deal) return;
+    setTitleInput(deal.title);
+    setEditingTitle(true);
+  };
+
+  const cancelEditTitle = () => {
+    setEditingTitle(false);
+    setTitleInput("");
+  };
+
+  const saveTitle = async () => {
+    if (!deal) return;
+    const trimmed = titleInput.trim();
+    if (!trimmed || trimmed === deal.title) {
+      cancelEditTitle();
+      return;
+    }
+    setSavingTitle(true);
+    try {
+      const res = await fetch(`/api/deals/${dealId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: trimmed }),
+      });
+      if (!res.ok) throw new Error("Failed to update deal name");
+      const updatedDeal = await res.json();
+      setDeal({
+        ...updatedDeal,
+        value: updatedDeal.value != null ? parseFloat(String(updatedDeal.value)) : undefined,
+        weeklyRevenue: updatedDeal.weeklyRevenue != null ? parseFloat(String(updatedDeal.weeklyRevenue)) : undefined,
+        weeklyMargin: updatedDeal.weeklyMargin != null ? parseFloat(String(updatedDeal.weeklyMargin)) : undefined,
+        parcelsPerWeek: updatedDeal.parcelsPerWeek ?? undefined,
+        marginPerShipment: updatedDeal.marginPerShipment != null ? parseFloat(String(updatedDeal.marginPerShipment)) : undefined,
+      });
+      setEditingTitle(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update deal name");
+    } finally {
+      setSavingTitle(false);
     }
   };
 
@@ -407,7 +453,51 @@ export default function DealDetailPage() {
   return (
     <div>
       <PageHeader
-        title={deal.title}
+        title={
+          editingTitle ? (
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={titleInput}
+                onChange={(e) => setTitleInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") saveTitle();
+                  if (e.key === "Escape") cancelEditTitle();
+                }}
+                autoFocus
+                disabled={savingTitle}
+                className="text-3xl font-bold text-slate-900 bg-white border-2 border-indigo-400 rounded-lg px-3 py-1 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 min-w-[320px]"
+              />
+              <button
+                onClick={saveTitle}
+                disabled={savingTitle}
+                className="p-2 rounded-lg bg-green-600 text-white hover:bg-green-700 disabled:opacity-60"
+                title="Save"
+              >
+                <Check className="w-5 h-5" />
+              </button>
+              <button
+                onClick={cancelEditTitle}
+                disabled={savingTitle}
+                className="p-2 rounded-lg bg-slate-200 text-slate-700 hover:bg-slate-300 disabled:opacity-60"
+                title="Cancel"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={startEditTitle}
+              className="group flex items-center gap-2 text-left"
+              title="Click to edit deal name"
+            >
+              <h1 className="text-3xl font-bold text-slate-900 group-hover:text-indigo-700 transition-colors">
+                {deal.title}
+              </h1>
+              <Pencil className="w-4 h-4 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+            </button>
+          )
+        }
         action={
           <div className="flex items-center gap-3">
             <div

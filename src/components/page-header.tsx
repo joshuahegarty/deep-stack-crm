@@ -1,7 +1,7 @@
 import { ReactNode } from "react";
 
 interface PageHeaderProps {
-  title: string;
+  title: string | ReactNode;
   subtitle?: string;
   action?: ReactNode;
   tabs?: ReactNode;
@@ -18,7 +18,11 @@ export default function PageHeader({
       <div className="px-8 py-6">
         <div className="flex items-start justify-between gap-4">
           <div className="flex-1">
-            <h1 className="text-3xl font-bold text-slate-900">{title}</h1>
+            {typeof title === "string" ? (
+              <h1 className="text-3xl font-bold text-slate-900">{title}</h1>
+            ) : (
+              title
+            )}
             {subtitle && (
               <p className="mt-1 text-base text-slate-600">{subtitle}</p>
             )}
