@@ -286,11 +286,13 @@ async function ingestOpportunity(
   unmapped: Record<string, number>
 ): Promise<"created" | "updated" | "skipped"> {
   // Opportunity status trumps the pipeline stage: a GHL opportunity flagged
-  // "lost" / "abandoned" should always land in the Lost CRM stage regardless
-  // of which pipeline stage it was parked at; similarly "won" → Go Live.
+  // "lost" should always land in the Lost CRM stage regardless of which
+  // pipeline stage it was parked at; similarly "won" → Go Live.
+  // ABANDONED opportunities are filtered out at the sync boundary and must
+  // never reach this function.
   const status = (opp.status || "").toLowerCase();
   let stageId: string;
-  if ((status === "lost" || status === "abandoned") && lostStageId) {
+  if (status === "lost" && lostStageId) {
     stageId = lostStageId;
   } else if (status === "won" && wonStageId) {
     stageId = wonStageId;
@@ -404,8 +406,19 @@ export async function runGhlSync(
     const { map: stageMap, ghlNames } = await buildStageMap();
 
     const since = opts.fullSync ? null : state.lastSyncAt;
-    const opportunities = await fetchGhlOpportunitiesSince(since);
-    result.fetched = opportunities.length;
+    const rawOpportunities = await fetchGhlOpportunitiesSince(since);
+    result.fetched = rawOpportunities.length;
+
+    // We ignore ABANDONED opportunities entirely — they're historical
+    // non-decisions, not real losses, and must not count in the CRM or
+    // affect the win rate. Only won / lost / open statuses are ingested.
+    const opportunities = rawOpportunities.filter(
+      (o) => (o.status || "").toLowerCase() !== "abandoned"
+    );
+    const abandonedSkipped = rawOpportunities.length - opportunities.length;
+    if (abandonedSkipped > 0) {
+      result.skipped += abandonedSkipped;
+    }
 
     for (const opp of opportunities) {
       try {

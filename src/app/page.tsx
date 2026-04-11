@@ -405,7 +405,7 @@ function SalesTab({
       </div>
 
       {/* KPI Row */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-5">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-7 gap-3 mb-5">
         <KpiCard label="Total Opportunities" value={data.totalOpportunities.toLocaleString()}
           sub={`${data.pipelineCount} in pipeline`}
           icon={<Target className="w-6 h-6" />}
@@ -421,37 +421,31 @@ function SalesTab({
           <DealListTable deals={pipelineDeals} title={`Pipeline Deals (${pipelineDeals.length})`} colour="#3b82f6" />
         </KpiCard>
 
-        <KpiCard label={`Go Live Margin (${periodLabel[period]})`}
-          value={`£${data.goLiveMargin.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`}
-          sub={`${data.goLiveCount} gone live ${periodLabel[period]}`}
+        <KpiCard label="Onboarding Margin"
+          value={`£${data.onboardingMargin.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`}
+          sub={`${data.onboardingCount} in onboarding`}
           icon={<TrendingUp className="w-6 h-6" />}
-          borderColour="#22c55e"
         >
-          <DealListTable deals={onboardingDeals} title={`Go Live Deals (${data.goLiveCount})`} colour="#22c55e" />
+          <DealListTable deals={onboardingDeals} title={`Onboarding Deals (${onboardingDeals.length})`} colour="#f59e0b" />
         </KpiCard>
 
+        <KpiCard label={`Go Live (${periodLabel[period]})`}
+          value={`£${data.goLiveMargin.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`}
+          sub={`${data.goLiveCount} gone live ${periodLabel[period]}`}
+          icon={<CheckCircle className="w-6 h-6" />}
+          borderColour="#22c55e"
+        />
+
         <KpiCard label={`Win Rate (${periodLabel[period]})`} value={`${data.winRate.toFixed(1)}%`}
-          sub={`${data.goLiveCount} live vs ${data.lostInPeriodCount} lost`}
+          sub={`${data.goLiveCount} won vs ${data.lostInPeriodCount} lost`}
           icon={<Trophy className="w-6 h-6" />}
-        >
-          {wonDeals.length > 0 && <DealListTable deals={wonDeals} title={`Won (${wonDeals.length})`} colour="#22c55e" />}
-          {lostDeals.length > 0 && (
-            <div className={wonDeals.length > 0 ? "mt-3 pt-3 border-t border-slate-700" : ""}>
-              <DealListTable deals={lostDeals} title={`Lost (${lostDeals.length})`} colour="#ef4444" />
-            </div>
-          )}
-          {wonDeals.length === 0 && lostDeals.length === 0 && (
-            <p className="text-slate-400 text-center py-2">No decided deals yet</p>
-          )}
-        </KpiCard>
+        />
 
         <KpiCard label="Avg Deal Margin"
           value={`£${data.avgDealMargin.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`}
           sub={`avg over ${data.goLiveCount} gone live`}
           icon={<BarChart3 className="w-6 h-6" />}
-        >
-          <DealListTable deals={onboardingDeals} title={`Go Live Deals (${data.goLiveCount})`} colour="#8b5cf6" />
-        </KpiCard>
+        />
 
         <KpiCard label="Data Completeness" value={`${compPct}%`}
           sub={`${data.dataCompleteness.complete} of ${data.dataCompleteness.total} fully complete`}
