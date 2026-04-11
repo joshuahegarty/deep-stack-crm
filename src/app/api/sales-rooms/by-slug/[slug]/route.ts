@@ -22,6 +22,14 @@ export async function GET(
         mapItems: { orderBy: { order: "asc" } },
         company: { select: { id: true, name: true } },
         owner: { select: { id: true, name: true, email: true } },
+        // The assigned salesperson on the deal is shown to the buyer as
+        // "Your contact" — fall back to the room creator if the deal has
+        // no owner set.
+        deal: {
+          select: {
+            owner: { select: { id: true, name: true, email: true } },
+          },
+        },
       },
     });
 
@@ -30,6 +38,8 @@ export async function GET(
       return NextResponse.json({ error: "This room has been archived" }, { status: 410 });
     }
 
+    const contact = room.deal?.owner ?? room.owner ?? null;
+
     // Strip anything the buyer shouldn't see. Heat score + visitors stay server-side.
     return NextResponse.json({
       id: room.id,
@@ -37,7 +47,7 @@ export async function GET(
       title: room.title,
       subtitle: room.subtitle,
       company: room.company,
-      owner: room.owner,
+      owner: contact,
       blocks: room.blocks,
       mapItems: room.mapItems,
     });
