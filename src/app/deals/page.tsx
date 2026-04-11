@@ -362,8 +362,14 @@ export default function DealsPage() {
       const stageId = col.getAttribute("data-stage-id");
       if (!stageId) continue;
       if ((filteredDeals[stageId] || []).length > 0) {
-        const target = col.offsetLeft - 16; // small left padding
-        container.scrollTo({ left: Math.max(0, target), behavior: "smooth" });
+        // Centre the matching column horizontally within the visible area.
+        const target =
+          col.offsetLeft - (container.clientWidth / 2) + (col.offsetWidth / 2);
+        const maxLeft = container.scrollWidth - container.clientWidth;
+        container.scrollTo({
+          left: Math.max(0, Math.min(maxLeft, target)),
+          behavior: "smooth",
+        });
         break;
       }
     }
