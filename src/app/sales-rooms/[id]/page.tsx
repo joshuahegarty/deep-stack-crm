@@ -42,6 +42,7 @@ import {
   Plus,
   Trash2,
   GripVertical,
+  Library,
 } from "lucide-react";
 import { format, formatDistanceToNow } from "date-fns";
 
@@ -147,9 +148,22 @@ export default function SalesRoomDetailPage() {
 
   // Block editor state
   const [showAddBlock, setShowAddBlock] = useState(false);
+  const [addBlockMode, setAddBlockMode] = useState<"library" | "custom">("library");
   const [savingBlock, setSavingBlock] = useState(false);
   const [dragBlockId, setDragBlockId] = useState<string | null>(null);
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
+
+  // Resource library state (for picking existing items on this page)
+  interface LibraryItem {
+    id: string;
+    title: string;
+    description: string | null;
+    type: string;
+    category: string;
+  }
+  const [library, setLibrary] = useState<LibraryItem[]>([]);
+  const [loadingLibrary, setLoadingLibrary] = useState(false);
+  const [librarySearch, setLibrarySearch] = useState("");
 
   const fetchRoom = async () => {
     setLoading(true);
@@ -170,6 +184,18 @@ export default function SalesRoomDetailPage() {
     fetchRoom();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId]);
+
+  // Lazy-load the library the first time the picker is opened so we don't
+  // pay for it on page load for rooms that never get edited.
+  useEffect(() => {
+    if (!showAddBlock || addBlockMode !== "library" || library.length > 0 || loadingLibrary) return;
+    setLoadingLibrary(true);
+    fetch("/api/resource-library")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((items) => setLibrary(Array.isArray(items) ? items : []))
+      .catch(() => setLibrary([]))
+      .finally(() => setLoadingLibrary(false));
+  }, [showAddBlock, addBlockMode, library.length, loadingLibrary]);
 
   const blockViews = useMemo(() => {
     if (!room) return new Map<string, number>();
@@ -255,6 +281,36 @@ export default function SalesRoomDetailPage() {
       setShowAddBlock(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to add block");
+    } finally {
+      setSavingBlock(false);
+    }
+  };
+
+  // Add a block from the library by passing only the libraryItemId — the
+  // server copies the payload over so the block is stable going forward.
+  const addFromLibrary = async (item: LibraryItem) => {
+    if (!room) return;
+    setSavingBlock(true);
+    try {
+      const res = await fetch(`/api/sales-rooms/${roomId}/blocks`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          // server will copy over real type/title from the library row
+          type: item.type,
+          title: item.title,
+          libraryItemId: item.id,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to add block from library");
+      const created = await res.json();
+      setRoom((prev) =>
+        prev ? { ...prev, blocks: [...prev.blocks, created] } : prev
+      );
+      setShowAddBlock(false);
+      setLibrarySearch("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to add from library");
     } finally {
       setSavingBlock(false);
     }
@@ -582,7 +638,7 @@ export default function SalesRoomDetailPage() {
                 </div>
               </div>
 
-              {/* Add-block form, inline above the list */}
+              {/* Add-block panel: library picker or custom form */}
               {showAddBlock && (
                 <div className="p-4 border-b border-slate-100 bg-slate-50">
                   {savingBlock ? (
@@ -590,12 +646,136 @@ export default function SalesRoomDetailPage() {
                       Saving block…
                     </div>
                   ) : (
-                    <BlockForm
-                      onSubmit={addBlock}
-                      onCancel={() => setShowAddBlock(false)}
-                      submitLabel="Add to room"
-                      compact
-                    />
+                    <>
+                      <div className="flex items-center gap-1 mb-4 p-1 bg-white border border-slate-200 rounded-lg w-fit">
+                        <button
+                          onClick={() => setAddBlockMode("library")}
+                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors ${
+                            addBlockMode === "library"
+                              ? "bg-indigo-600 text-white"
+                              : "text-slate-600 hover:bg-slate-100"
+                          }`}
+                        >
+                          <Library className="w-3.5 h-3.5" /> From library
+                        </button>
+                        <button
+                          onClick={() => setAddBlockMode("custom")}
+                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors ${
+                            addBlockMode === "custom"
+                              ? "bg-indigo-600 text-white"
+                              : "text-slate-600 hover:bg-slate-100"
+                          }`}
+                        >
+                          <Plus className="w-3.5 h-3.5" /> Custom block
+                        </button>
+                        <button
+                          onClick={() => setShowAddBlock(false)}
+                          className="ml-1 px-2 py-1.5 text-xs text-slate-500 hover:text-slate-700"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+
+                      {addBlockMode === "library" ? (
+                        <div>
+                          <input
+                            type="text"
+                            value={librarySearch}
+                            onChange={(e) => setLibrarySearch(e.target.value)}
+                            placeholder="Search the library…"
+                            className="w-full mb-3 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          />
+                          {loadingLibrary ? (
+                            <p className="text-sm text-slate-500 text-center py-6">
+                              Loading library…
+                            </p>
+                          ) : library.length === 0 ? (
+                            <div className="text-center py-6">
+                              <p className="text-sm text-slate-500 mb-2">
+                                No library items yet.
+                              </p>
+                              <Link
+                                href="/settings/resource-library"
+                                className="text-xs font-medium text-indigo-600 hover:text-indigo-700"
+                              >
+                                Manage resource library →
+                              </Link>
+                            </div>
+                          ) : (() => {
+                            const filtered = library.filter((i) => {
+                              if (!librarySearch.trim()) return true;
+                              const q = librarySearch.toLowerCase();
+                              return (
+                                i.title.toLowerCase().includes(q) ||
+                                (i.description || "").toLowerCase().includes(q) ||
+                                i.category.toLowerCase().includes(q) ||
+                                i.type.toLowerCase().includes(q)
+                              );
+                            });
+                            if (filtered.length === 0) {
+                              return (
+                                <p className="text-sm text-slate-500 text-center py-6">
+                                  No items match &quot;{librarySearch}&quot;.
+                                </p>
+                              );
+                            }
+                            // Group by category
+                            const byCategory: Record<string, LibraryItem[]> = {};
+                            for (const item of filtered) {
+                              const cat = item.category || "OTHER";
+                              if (!byCategory[cat]) byCategory[cat] = [];
+                              byCategory[cat].push(item);
+                            }
+                            return (
+                              <div className="max-h-80 overflow-y-auto border border-slate-200 rounded-lg bg-white divide-y divide-slate-100">
+                                {Object.keys(byCategory).sort().map((cat) => (
+                                  <div key={cat} className="p-3">
+                                    <div className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide mb-2">
+                                      {cat.replace(/_/g, " ")}
+                                    </div>
+                                    <ul className="space-y-1">
+                                      {byCategory[cat].map((item) => (
+                                        <li key={item.id}>
+                                          <button
+                                            onClick={() => addFromLibrary(item)}
+                                            className="w-full flex items-start gap-2 p-2 rounded-lg hover:bg-indigo-50 text-left transition-colors group"
+                                          >
+                                            <div className="w-7 h-7 rounded bg-indigo-50 text-indigo-600 flex items-center justify-center flex-shrink-0 group-hover:bg-indigo-100">
+                                              {BLOCK_ICON[item.type as keyof typeof BLOCK_ICON] || <FileText className="w-4 h-4" />}
+                                            </div>
+                                            <div className="min-w-0 flex-1">
+                                              <div className="text-sm font-medium text-slate-900 group-hover:text-indigo-700">
+                                                {item.title}
+                                                <span className="ml-2 text-[10px] font-normal text-slate-500 uppercase">
+                                                  {item.type.replace(/_/g, " ")}
+                                                </span>
+                                              </div>
+                                              {item.description && (
+                                                <div className="text-xs text-slate-500 truncate">
+                                                  {item.description}
+                                                </div>
+                                              )}
+                                            </div>
+                                            <Plus className="w-4 h-4 text-slate-300 group-hover:text-indigo-600 flex-shrink-0 mt-0.5" />
+                                          </button>
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          })()}
+                        </div>
+                      ) : (
+                        <BlockForm
+                          onSubmit={addBlock}
+                          onCancel={() => setShowAddBlock(false)}
+                          submitLabel="Add to room"
+                          compact
+                        />
+                      )}
+                    </>
                   )}
                 </div>
               )}
