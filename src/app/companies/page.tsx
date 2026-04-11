@@ -39,6 +39,26 @@ export default function CompaniesPage() {
   const [search, setSearch] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [debounceTimer, setDebounceTimer] = useState<NodeJS.Timeout>();
+  const [recomputing, setRecomputing] = useState(false);
+  const [recomputeMsg, setRecomputeMsg] = useState<string | null>(null);
+
+  const handleRecompute = async () => {
+    setRecomputing(true);
+    setRecomputeMsg(null);
+    try {
+      const res = await fetch("/api/companies/recompute-statuses", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "Failed");
+      setRecomputeMsg(`Updated ${data.updated} of ${data.total} companies.`);
+      // Reload the list so new statuses show immediately.
+      const reload = await fetch("/api/companies");
+      if (reload.ok) setCompanies(await reload.json());
+    } catch (err) {
+      setRecomputeMsg(err instanceof Error ? err.message : "Failed");
+    } finally {
+      setRecomputing(false);
+    }
+  };
 
   useEffect(() => {
     const fetchCompanies = async () => {
@@ -90,13 +110,26 @@ export default function CompaniesPage() {
       <PageHeader
         title="Companies"
         action={
-          <button
-            onClick={() => router.push("/companies/new")}
-            className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors font-medium"
-          >
-            <Plus className="w-4 h-4" />
-            Add Company
-          </button>
+          <div className="flex items-center gap-2">
+            {recomputeMsg && (
+              <span className="text-xs text-slate-500">{recomputeMsg}</span>
+            )}
+            <button
+              onClick={handleRecompute}
+              disabled={recomputing}
+              className="flex items-center gap-2 px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors text-sm font-medium disabled:opacity-60"
+              title="Recompute every company's status from its current deals and activity"
+            >
+              {recomputing ? "Recomputing…" : "Recompute statuses"}
+            </button>
+            <button
+              onClick={() => router.push("/companies/new")}
+              className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors font-medium"
+            >
+              <Plus className="w-4 h-4" />
+              Add Company
+            </button>
+          </div>
         }
       />
 
