@@ -23,7 +23,7 @@ export interface Contact {
 
 // Company Types
 export type CompanySize = "SOLE_TRADER" | "MICRO" | "SMALL" | "MEDIUM" | "LARGE" | "ENTERPRISE";
-export type CompanyStatus = "PROSPECT" | "QUALIFIED" | "ACTIVE_CUSTOMER" | "INACTIVE" | "CHURNED" | "DO_NOT_CONTACT";
+export type CompanyStatus = "SUSPECT" | "PROSPECT" | "QUALIFIED" | "ONBOARDING" | "CUSTOMER" | "LOST";
 export type AnnualRevenue = "UNDER_100K" | "FROM_100K_TO_500K" | "FROM_500K_TO_1M" | "FROM_1M_TO_5M" | "FROM_5M_TO_10M" | "FROM_10M_TO_50M" | "OVER_50M";
 export type LeadPriority = "HIGH" | "MEDIUM" | "LOW";
 

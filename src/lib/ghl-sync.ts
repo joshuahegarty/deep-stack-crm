@@ -24,6 +24,7 @@ import {
   type GhlContact,
   type GhlOpportunity,
 } from "@/lib/ghl-client";
+import { recomputeAllCompanyStatuses } from "@/lib/company-status";
 
 export interface SyncResult {
   ok: boolean;
@@ -234,7 +235,7 @@ async function findOrCreateCompany(
     data: {
       name,
       ownerId,
-      status: "PROSPECT",
+      status: "SUSPECT",
       source: "GHL",
       website: contact?.website?.trim() || undefined,
       city: contact?.city?.trim() || undefined,
@@ -511,49 +512,10 @@ export async function runGhlSync(
     }
 
     // ─── Recompute company statuses ───────────────────────────────────
-    // Rule (from user): if a company has a deal in a Won / Go Live stage
-    // it's an ACTIVE_CUSTOMER; if all its deals are in Closed Lost it's
-    // INACTIVE; otherwise it stays / becomes PROSPECT. We only touch
-    // companies that actually have deals so manually created prospects
-    // without any deals aren't affected.
+    // Delegated to the shared helper so the same rules apply from sync,
+    // deal updates, and activity logging. See src/lib/company-status.ts.
     try {
-      const wonStages = await prisma.pipelineStage.findMany({
-        where: { isWon: true },
-        select: { id: true },
-      });
-      const lostStages = await prisma.pipelineStage.findMany({
-        where: { isLost: true },
-        select: { id: true },
-      });
-      const wonSet = new Set(wonStages.map((s) => s.id));
-      const lostSet = new Set(lostStages.map((s) => s.id));
-
-      const companiesWithDeals = await prisma.company.findMany({
-        where: { deals: { some: {} } },
-        select: {
-          id: true,
-          status: true,
-          deals: { select: { stageId: true } },
-        },
-      });
-
-      for (const c of companiesWithDeals) {
-        const stageIds = c.deals.map((d) => d.stageId);
-        const hasWon = stageIds.some((id) => wonSet.has(id));
-        const allLost =
-          stageIds.length > 0 && stageIds.every((id) => lostSet.has(id));
-
-        let target: "ACTIVE_CUSTOMER" | "INACTIVE" | null = null;
-        if (hasWon) target = "ACTIVE_CUSTOMER";
-        else if (allLost) target = "INACTIVE";
-
-        if (target && c.status !== target) {
-          await prisma.company.update({
-            where: { id: c.id },
-            data: { status: target },
-          });
-        }
-      }
+      await recomputeAllCompanyStatuses();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       result.errors.push(`Company status refresh: ${msg}`);

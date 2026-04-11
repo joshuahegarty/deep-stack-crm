@@ -662,12 +662,12 @@ export default function CompanyDetailPage() {
     status: string
   ): "success" | "warning" | "error" | "info" | "neutral" => {
     const statusMap: Record<string, "success" | "warning" | "error" | "info" | "neutral"> = {
+      SUSPECT: "neutral",
       PROSPECT: "warning",
       QUALIFIED: "info",
-      ACTIVE_CUSTOMER: "success",
-      INACTIVE: "neutral",
-      CHURNED: "error",
-      DO_NOT_CONTACT: "error",
+      ONBOARDING: "info",
+      CUSTOMER: "success",
+      LOST: "error",
     };
     return statusMap[status] || "neutral";
   };

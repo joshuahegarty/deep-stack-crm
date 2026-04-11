@@ -124,7 +124,7 @@ model Company {
   postcode              String?
   country               String         @default("United Kingdom")
   // CRM fields
-  status                CompanyStatus  @default(PROSPECT)
+  status                CompanyStatus  @default(SUSPECT)
   leadPriority          LeadPriority?
   source                String?        // e.g. "GHL", "Website", "Referral", "LinkedIn", "Cold Outreach"
   description           String?
@@ -179,12 +179,12 @@ model CompanyTag {
 }
 
 enum CompanyStatus {
-  PROSPECT
-  QUALIFIED
-  ACTIVE_CUSTOMER
-  INACTIVE
-  CHURNED
-  DO_NOT_CONTACT
+  SUSPECT        // new lead, never called
+  PROSPECT       // at least one call has been logged
+  QUALIFIED      // qualified lead or beyond (up to onboarding)
+  ONBOARDING     // a deal is in the Onboarding stage
+  CUSTOMER       // at least one deal has gone live
+  LOST           // all deals are closed lost, or manually marked
 }
 
 enum LeadPriority {

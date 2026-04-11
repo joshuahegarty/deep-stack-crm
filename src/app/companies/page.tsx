@@ -13,7 +13,7 @@ interface Company {
   industry?: string;
   city?: string;
   postcode?: string;
-  status?: "PROSPECT" | "QUALIFIED" | "ACTIVE_CUSTOMER" | "INACTIVE" | "CHURNED" | "DO_NOT_CONTACT";
+  status?: "SUSPECT" | "PROSPECT" | "QUALIFIED" | "ONBOARDING" | "CUSTOMER" | "LOST";
   createdAt: string;
   _count?: {
     contacts?: number;
@@ -75,12 +75,12 @@ export default function CompaniesPage() {
 
   const getStatusBadge = (status?: string) => {
     const configs: Record<string, { label: string; classes: string }> = {
+      SUSPECT: { label: "Suspect", classes: "bg-slate-50 text-slate-600 border-slate-200" },
       PROSPECT: { label: "Prospect", classes: "bg-amber-50 text-amber-700 border-amber-200" },
       QUALIFIED: { label: "Qualified", classes: "bg-blue-50 text-blue-700 border-blue-200" },
-      ACTIVE_CUSTOMER: { label: "Active Customer", classes: "bg-green-50 text-green-700 border-green-200" },
-      INACTIVE: { label: "Inactive", classes: "bg-slate-50 text-slate-600 border-slate-200" },
-      CHURNED: { label: "Churned", classes: "bg-red-50 text-red-700 border-red-200" },
-      DO_NOT_CONTACT: { label: "Do Not Contact", classes: "bg-red-50 text-red-700 border-red-200" },
+      ONBOARDING: { label: "Onboarding", classes: "bg-indigo-50 text-indigo-700 border-indigo-200" },
+      CUSTOMER: { label: "Customer", classes: "bg-green-50 text-green-700 border-green-200" },
+      LOST: { label: "Lost", classes: "bg-red-50 text-red-700 border-red-200" },
     };
     return configs[status || ""] || { label: "—", classes: "bg-slate-50 text-slate-600 border-slate-200" };
   };

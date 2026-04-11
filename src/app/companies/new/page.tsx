@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import PageHeader from "@/components/page-header";
 import { ChevronDown, X, Plus, Globe, Sparkles, Check, AlertTriangle } from "lucide-react";
 
-type CompanyStatus = "PROSPECT" | "QUALIFIED" | "ACTIVE_CUSTOMER" | "INACTIVE" | "CHURNED" | "DO_NOT_CONTACT";
+type CompanyStatus = "SUSPECT" | "PROSPECT" | "QUALIFIED" | "ONBOARDING" | "CUSTOMER" | "LOST";
 type CompanySize = "SOLE_TRADER" | "MICRO" | "SMALL" | "MEDIUM" | "LARGE" | "ENTERPRISE";
 type AnnualRevenue = "UNDER_100K" | "FROM_100K_TO_500K" | "FROM_500K_TO_1M" | "FROM_1M_TO_5M" | "FROM_5M_TO_10M" | "FROM_10M_TO_50M" | "OVER_50M";
 type LeadPriority = "HIGH" | "MEDIUM" | "LOW" | "";
@@ -374,7 +374,7 @@ export default function NewCompanyPage() {
     county: "",
     postcode: "",
     country: "United Kingdom",
-    status: "PROSPECT",
+    status: "SUSPECT",
     leadPriority: "",
     source: "",
     ownerId: "",
@@ -918,12 +918,12 @@ export default function NewCompanyPage() {
                     className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent appearance-none bg-white"
                     style={selectStyle}
                   >
+                    <option value="SUSPECT">Suspect</option>
                     <option value="PROSPECT">Prospect</option>
                     <option value="QUALIFIED">Qualified</option>
-                    <option value="ACTIVE_CUSTOMER">Active Customer</option>
-                    <option value="INACTIVE">Inactive</option>
-                    <option value="CHURNED">Churned</option>
-                    <option value="DO_NOT_CONTACT">Do Not Contact</option>
+                    <option value="ONBOARDING">Onboarding</option>
+                    <option value="CUSTOMER">Customer</option>
+                    <option value="LOST">Lost</option>
                   </select>
                 </div>
 

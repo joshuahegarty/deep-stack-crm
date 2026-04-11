@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { recomputeCompanyStatus } from "@/lib/company-status";
 
 export async function GET(request: NextRequest) {
   try {
@@ -74,6 +75,24 @@ export async function POST(request: NextRequest) {
         deal: true,
       },
     });
+
+    // If this was a CALL, recompute the company's status — a freshly
+    // contacted suspect should roll up to prospect automatically.
+    if (type === "CALL") {
+      const targetCompanyId =
+        companyId ||
+        activity.company?.id ||
+        activity.contact?.companyId ||
+        activity.deal?.companyId ||
+        null;
+      if (targetCompanyId) {
+        try {
+          await recomputeCompanyStatus(targetCompanyId);
+        } catch (err) {
+          console.error("Failed to recompute company status:", err);
+        }
+      }
+    }
 
     return NextResponse.json(activity, { status: 201 });
   } catch (error) {

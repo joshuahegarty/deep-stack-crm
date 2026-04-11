@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { recomputeCompanyStatus } from "@/lib/company-status";
 
 export async function GET(
   request: NextRequest,
@@ -267,6 +268,15 @@ export async function PATCH(
           ]
         : []),
     ]);
+
+    // Auto-update the company's status based on the new deal state.
+    if (deal.companyId) {
+      try {
+        await recomputeCompanyStatus(deal.companyId);
+      } catch (err) {
+        console.error("Failed to recompute company status:", err);
+      }
+    }
 
     return NextResponse.json(deal);
   } catch (error) {

@@ -910,8 +910,22 @@ export default function DealDetailPage() {
                     )}
 
                     {deal.company.status && (
-                      <Badge variant={deal.company.status === "ACTIVE_CUSTOMER" ? "success" : deal.company.status === "PROSPECT" ? "info" : "neutral"}>
-                        {deal.company.status.replace(/_/g, " ")}
+                      <Badge
+                        variant={
+                          deal.company.status === "CUSTOMER"
+                            ? "success"
+                            : deal.company.status === "ONBOARDING"
+                            ? "info"
+                            : deal.company.status === "QUALIFIED"
+                            ? "info"
+                            : deal.company.status === "PROSPECT"
+                            ? "warning"
+                            : deal.company.status === "LOST"
+                            ? "error"
+                            : "neutral"
+                        }
+                      >
+                        {deal.company.status}
                       </Badge>
                     )}
                   </div>
