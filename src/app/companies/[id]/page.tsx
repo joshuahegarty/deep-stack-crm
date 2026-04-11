@@ -39,6 +39,7 @@ import {
   RotateCcw,
   UserCircle2,
 } from "lucide-react";
+import Link from "next/link";
 import { format } from "date-fns";
 
 interface Contact {
@@ -215,6 +216,18 @@ export default function CompanyDetailPage() {
   // Current user
   const [currentUserId, setCurrentUserId] = useState<string>("");
 
+  // Sales room buyer questions across all this company's rooms
+  interface BuyerQuestion {
+    id: string;
+    body: string;
+    createdAt: string;
+    readBySellerAt: string | null;
+    visitor: { name: string | null; email: string | null; jobTitle: string | null } | null;
+    room: { id: string; slug: string; title: string } | null;
+  }
+  const [buyerQuestions, setBuyerQuestions] = useState<BuyerQuestion[]>([]);
+  const [unreadQuestions, setUnreadQuestions] = useState(0);
+
   const getGradient = (id: string): string => {
     const code = id.charCodeAt(0) + (id.length > 1 ? id.charCodeAt(1) : 0);
     return AVATAR_GRADIENTS[code % AVATAR_GRADIENTS.length];
@@ -253,6 +266,17 @@ export default function CompanyDetailPage() {
     };
 
     fetchCompany();
+
+    // Load sales room buyer questions aggregated across rooms for this company
+    fetch(`/api/companies/${companyId}/sales-room-messages`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && Array.isArray(data.messages)) {
+          setBuyerQuestions(data.messages);
+          setUnreadQuestions(data.unreadCount ?? 0);
+        }
+      })
+      .catch(() => {});
 
     // Load salespeople for the owner dropdown.
     fetch("/api/users?role=SALES")
@@ -1396,6 +1420,70 @@ export default function CompanyDetailPage() {
                 )}
               </div>
             </div>
+
+            {/* ═══════ Sales room buyer questions ═══════ */}
+            {buyerQuestions.length > 0 && (
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                  <h2 className="text-sm font-semibold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                    <MessageSquare className="w-4 h-4 text-slate-500" />
+                    Buyer Questions
+                    {unreadQuestions > 0 && (
+                      <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 text-[10px] font-bold rounded-full bg-red-600 text-white">
+                        {unreadQuestions}
+                      </span>
+                    )}
+                  </h2>
+                  <span className="text-xs text-slate-500">
+                    From sales rooms
+                  </span>
+                </div>
+
+                <ul className="divide-y divide-slate-100 max-h-96 overflow-y-auto">
+                  {buyerQuestions.slice(0, 10).map((q) => (
+                    <li key={q.id} className="px-6 py-3 hover:bg-slate-50 transition-colors">
+                      <div className="flex items-start gap-3">
+                        <div
+                          className={`w-2 h-2 rounded-full mt-2 flex-shrink-0 ${
+                            q.readBySellerAt ? "bg-slate-300" : "bg-red-500"
+                          }`}
+                          title={q.readBySellerAt ? "Read" : "Unread"}
+                        />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 mb-1 text-xs">
+                            <span className="font-semibold text-slate-700">
+                              {q.visitor?.name || q.visitor?.email || "Visitor"}
+                            </span>
+                            {q.visitor?.jobTitle && (
+                              <span className="text-slate-400">· {q.visitor.jobTitle}</span>
+                            )}
+                            <span className="text-slate-400 ml-auto">
+                              {new Date(q.createdAt).toLocaleDateString("en-GB", {
+                                day: "numeric",
+                                month: "short",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </span>
+                          </div>
+                          <p className="text-sm text-slate-800 whitespace-pre-wrap line-clamp-3">
+                            {q.body}
+                          </p>
+                          {q.room && (
+                            <Link
+                              href={`/sales-rooms/${q.room.id}`}
+                              className="inline-flex items-center gap-1 mt-1 text-[11px] font-medium text-indigo-600 hover:text-indigo-700"
+                            >
+                              Reply in {q.room.title} →
+                            </Link>
+                          )}
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {/* ═══════ Notes with Add & Edit ═══════ */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">

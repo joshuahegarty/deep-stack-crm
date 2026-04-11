@@ -36,6 +36,7 @@ model User {
   stageChanges      DealStageHistory[]
   salesRoomsOwned   SalesRoom[]
   resourceItemsOwned ResourceLibraryItem[]
+  salesRoomMessages SalesRoomMessage[] @relation("SalesRoomMessageSender")
 
   @@map("users")
 }
@@ -403,6 +404,7 @@ model SalesRoom {
   visitors SalesRoomVisitor[]
   events   SalesRoomEvent[]
   mapItems SalesRoomMapItem[]
+  messages SalesRoomMessage[]
 
   @@index([slug])
   @@index([dealId])
@@ -559,12 +561,49 @@ model SalesRoomVisitor {
   visitCount   Int       @default(1)
   anonymousKey String?   // stable cookie id for anonymous visits
 
-  events SalesRoomEvent[]
+  events   SalesRoomEvent[]
+  messages SalesRoomMessage[]
 
   @@unique([roomId, email])
   @@unique([roomId, anonymousKey])
   @@index([roomId])
   @@map("sales_room_visitors")
+}
+
+// ─── Sales Room Messages (conversation console) ──────────────────────────────
+// Two-way chat between the buyer (visitor) and the seller (user) inside a
+// sales room. Buyer messages arrive via the public /r/[slug] console; seller
+// replies arrive from the room detail page. Read/unread state is tracked
+// per-side so we can badge the company card on new buyer questions and
+// mark them cleared once the rep has read them.
+
+model SalesRoomMessage {
+  id        String           @id @default(uuid())
+  room      SalesRoom        @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  roomId    String
+  fromSide  SalesRoomMessageSide
+  body      String
+  // The buyer who posted this (if fromSide = BUYER). Nullable for seller msgs.
+  visitor   SalesRoomVisitor? @relation(fields: [visitorId], references: [id], onDelete: SetNull)
+  visitorId String?
+  // The seller who posted this (if fromSide = SELLER). Nullable for buyer msgs.
+  sender    User?            @relation("SalesRoomMessageSender", fields: [senderId], references: [id], onDelete: SetNull)
+  senderId  String?
+  // Read receipts so we can show "unread from buyer" badges on the company
+  // card without re-counting events each render.
+  readBySellerAt DateTime?
+  readByBuyerAt  DateTime?
+  createdAt      DateTime    @default(now())
+
+  @@index([roomId, createdAt])
+  @@index([visitorId])
+  @@index([senderId])
+  @@map("sales_room_messages")
+}
+
+enum SalesRoomMessageSide {
+  BUYER
+  SELLER
 }
 
 // ─── Sales Room Events ───────────────────────────────────────────────────────

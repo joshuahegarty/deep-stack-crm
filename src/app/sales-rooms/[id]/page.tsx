@@ -43,6 +43,9 @@ import {
   Trash2,
   GripVertical,
   Library,
+  MessageSquare,
+  Send,
+  Loader2,
 } from "lucide-react";
 import { format, formatDistanceToNow } from "date-fns";
 
@@ -153,6 +156,20 @@ export default function SalesRoomDetailPage() {
   const [dragBlockId, setDragBlockId] = useState<string | null>(null);
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
 
+  // Conversation state
+  interface RoomMessage {
+    id: string;
+    fromSide: "BUYER" | "SELLER";
+    body: string;
+    createdAt: string;
+    visitor: { id: string; name: string | null; email: string | null; jobTitle: string | null } | null;
+    sender: { id: string; name: string } | null;
+  }
+  const [messages, setMessages] = useState<RoomMessage[]>([]);
+  const [messagesLoading, setMessagesLoading] = useState(false);
+  const [replyDraft, setReplyDraft] = useState("");
+  const [sendingReply, setSendingReply] = useState(false);
+
   // Resource library state (for picking existing items on this page)
   interface LibraryItem {
     id: string;
@@ -184,6 +201,48 @@ export default function SalesRoomDetailPage() {
     fetchRoom();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId]);
+
+  // Load the conversation thread and lightly poll so seller sees new buyer
+  // questions without a manual refresh.
+  const fetchMessages = async () => {
+    setMessagesLoading(true);
+    try {
+      const res = await fetch(`/api/sales-rooms/${roomId}/messages`);
+      if (res.ok) {
+        const data = await res.json();
+        setMessages(Array.isArray(data) ? data : []);
+      }
+    } finally {
+      setMessagesLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchMessages();
+    const t = setInterval(fetchMessages, 15000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomId]);
+
+  const sendReply = async () => {
+    if (!replyDraft.trim() || sendingReply) return;
+    setSendingReply(true);
+    try {
+      const res = await fetch(`/api/sales-rooms/${roomId}/messages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ body: replyDraft.trim() }),
+      });
+      if (!res.ok) throw new Error("Failed to send reply");
+      const created = await res.json();
+      setMessages((prev) => [...prev, created]);
+      setReplyDraft("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to send reply");
+    } finally {
+      setSendingReply(false);
+    }
+  };
 
   // Lazy-load the library the first time the picker is opened so we don't
   // pay for it on page load for rooms that never get edited.
@@ -575,6 +634,109 @@ export default function SalesRoomDetailPage() {
             </div>
           </div>
         </div>
+
+        {/* Conversation console */}
+        <section className="bg-white border border-slate-200 rounded-xl mb-6">
+          <div className="flex items-center justify-between p-4 border-b border-slate-100">
+            <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+              <MessageSquare className="w-4 h-4 text-slate-500" />
+              Conversation ({messages.length})
+              {messages.some((m) => m.fromSide === "BUYER") && (
+                <span className="text-[10px] text-slate-500 font-normal">
+                  · buyer questions show here and on the company card
+                </span>
+              )}
+            </h2>
+          </div>
+
+          <div className="max-h-96 overflow-y-auto p-4 space-y-3 bg-slate-50/40">
+            {messagesLoading && messages.length === 0 ? (
+              <div className="text-xs text-slate-400 flex items-center gap-2 justify-center py-6">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading conversation…
+              </div>
+            ) : messages.length === 0 ? (
+              <div className="text-center py-6 text-sm text-slate-500">
+                No questions yet. Buyers can ask questions from the conversation
+                console on the right-hand side of their room view.
+              </div>
+            ) : (
+              messages.map((m) => {
+                const isSeller = m.fromSide === "SELLER";
+                const label = isSeller
+                  ? m.sender?.name || "You"
+                  : m.visitor?.name || m.visitor?.email || "Buyer";
+                return (
+                  <div
+                    key={m.id}
+                    className={`flex ${isSeller ? "justify-end" : "justify-start"}`}
+                  >
+                    <div
+                      className={`max-w-[75%] rounded-2xl px-3 py-2 text-sm ${
+                        isSeller
+                          ? "bg-indigo-600 text-white rounded-br-sm"
+                          : "bg-white border border-slate-200 text-slate-800 rounded-bl-sm"
+                      }`}
+                    >
+                      <div
+                        className={`text-[10px] font-semibold mb-0.5 ${
+                          isSeller ? "text-indigo-200" : "text-indigo-600"
+                        }`}
+                      >
+                        {label}
+                        {!isSeller && m.visitor?.jobTitle && (
+                          <span className="font-normal text-slate-400">
+                            {" "}· {m.visitor.jobTitle}
+                          </span>
+                        )}
+                      </div>
+                      <div className="whitespace-pre-wrap">{m.body}</div>
+                      <div
+                        className={`text-[10px] mt-1 ${
+                          isSeller ? "text-indigo-200" : "text-slate-400"
+                        }`}
+                      >
+                        {format(new Date(m.createdAt), "HH:mm · d MMM")}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="p-3 border-t border-slate-100 bg-white">
+            <div className="flex items-end gap-2">
+              <textarea
+                value={replyDraft}
+                onChange={(e) => setReplyDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    sendReply();
+                  }
+                }}
+                placeholder="Reply to the buyer…"
+                rows={2}
+                className="flex-1 resize-none px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+              <button
+                onClick={sendReply}
+                disabled={!replyDraft.trim() || sendingReply}
+                className="flex-shrink-0 h-9 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-200 disabled:text-slate-400 text-white text-sm font-medium flex items-center gap-1.5"
+              >
+                {sendingReply ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Send className="w-4 h-4" />
+                )}
+                Send
+              </button>
+            </div>
+            <p className="text-[10px] text-slate-400 mt-1.5">
+              Press Enter to send · Shift+Enter for a new line
+            </p>
+          </div>
+        </section>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left: visitors + blocks */}
