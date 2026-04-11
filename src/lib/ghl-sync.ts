@@ -340,8 +340,13 @@ async function ingestOpportunity(
 
   // Use the actual GHL opportunity source when available (e.g. "Lead Forensics",
   // "Website", "Referral") so the marketing dashboard can distinguish channels.
-  // Fall back to the generic "GHL" label when GHL doesn't provide one.
-  const normalisedSource = normaliseLeadSource(opp.source) || "GoHighLevel";
+  // GHL opportunities rarely carry a source directly — the real lead-source is
+  // almost always on the contact itself, so fall back to contact.source before
+  // resorting to the generic "GoHighLevel" label.
+  const normalisedSource =
+    normaliseLeadSource(opp.source) ||
+    normaliseLeadSource(contactInfo?.source) ||
+    "GoHighLevel";
 
   if (existingDeal) {
     // Update stage, title and value to reflect GHL's current state
