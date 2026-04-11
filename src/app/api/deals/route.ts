@@ -7,10 +7,12 @@ export async function GET(request: NextRequest) {
     const searchParams = request.nextUrl.searchParams;
     const grouped = searchParams.get("grouped") === "true";
 
-    // Role-based filtering: MEMBERs see only their own deals
+    // Role-based filtering: only ADMINs see every deal. Everyone else
+    // (MEMBER, MANAGER) is scoped to deals they own — this is what powers
+    // the per-rep dashboard + pipeline view.
     const sessionUser = await getSession();
-    const isMember = sessionUser?.role === "MEMBER";
-    const ownerFilter = isMember && sessionUser?.id ? { ownerId: sessionUser.id } : {};
+    const isAdmin = sessionUser?.role === "ADMIN";
+    const ownerFilter = !isAdmin && sessionUser?.id ? { ownerId: sessionUser.id } : {};
 
     const deals = await prisma.deal.findMany({
       where: ownerFilter,

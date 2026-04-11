@@ -56,10 +56,13 @@ function resolveDateRange(
 export async function GET(request: NextRequest) {
   try {
     // ── Get current user session for role-based filtering ──
+    // Only ADMINs see every deal/activity. MEMBERs and MANAGERs see only
+    // their own — the dashboard + pipeline are per-rep views for everyone
+    // except admins.
     const sessionUser = await getSession();
-    const isMember = sessionUser?.role === "MEMBER";
-    const ownerFilter = isMember && sessionUser?.id ? { ownerId: sessionUser.id } : {};
-    const activityOwnerFilter = isMember && sessionUser?.id ? { ownerId: sessionUser.id } : {};
+    const isAdmin = sessionUser?.role === "ADMIN";
+    const ownerFilter = !isAdmin && sessionUser?.id ? { ownerId: sessionUser.id } : {};
+    const activityOwnerFilter = !isAdmin && sessionUser?.id ? { ownerId: sessionUser.id } : {};
 
     // ── Parse period filter for Go Live KPI ──
     const { searchParams } = new URL(request.url);
