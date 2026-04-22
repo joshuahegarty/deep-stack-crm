@@ -175,8 +175,17 @@ export async function GET(request: NextRequest) {
     const stageConversion = stages
       .filter((s) => !s.isWon && !s.isLost)
       .map((stage) => {
-        const enteredThis = stageHistory.filter((h) => h.toStageId === stage.id).length;
-        const leftThis = stageHistory.filter((h) => h.fromStageId === stage.id).length;
+        // Deduplicate: only count the FIRST move into/out of each stage per deal.
+        // Fixes the bug where bouncing a deal back and forth inflated counts
+        // (e.g. "3 of 1 = 300%").
+        const uniqueEntered = new Set(
+          stageHistory.filter((h) => h.toStageId === stage.id).map((h) => h.dealId)
+        );
+        const uniqueLeft = new Set(
+          stageHistory.filter((h) => h.fromStageId === stage.id).map((h) => h.dealId)
+        );
+        const enteredThis = uniqueEntered.size;
+        const leftThis = uniqueLeft.size;
         const currentlyHere = openDeals.filter((d) => d.stageId === stage.id).length;
         const progressionRate = enteredThis > 0 ? Math.round((leftThis / enteredThis) * 100) : 0;
 

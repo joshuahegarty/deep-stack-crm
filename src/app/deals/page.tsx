@@ -629,8 +629,14 @@ export default function DealsPage() {
                       onDragStart={(e) => handleDragStart(e, deal)}
                       onDragEnd={handleDragEnd}
                       onClick={() => router.push(`/deals/${deal.id}`)}
-                      className={`bg-white rounded-lg p-3 cursor-grab active:cursor-grabbing shadow-sm hover:shadow-md transition-all border border-slate-200 hover:border-indigo-300 group ${
+                      className={`rounded-lg p-3 cursor-grab active:cursor-grabbing shadow-sm hover:shadow-md transition-all border hover:border-indigo-300 group ${
                         updating === deal.id ? "opacity-60" : ""
+                      } ${
+                        deal.demoCompleted === "YES"
+                          ? "bg-green-50 border-green-200"
+                          : deal.demoCompleted === "NO" || deal.demoCompleted === "SKIPPED"
+                            ? "bg-amber-50 border-amber-200"
+                            : "bg-white border-slate-200"
                       }`}
                     >
                       <div className="flex items-start gap-2">
@@ -725,6 +731,20 @@ export default function DealsPage() {
                               {stage.probability}%
                             </span>
                           </div>
+
+                          {/* Demo status indicator */}
+                          {deal.demoCompleted !== "NOT_SET" && (
+                            <div className={`flex items-center gap-1 mt-1.5 text-[10px] font-medium ${
+                              deal.demoCompleted === "YES"
+                                ? "text-green-700"
+                                : "text-amber-700"
+                            }`}>
+                              <span className={`w-1.5 h-1.5 rounded-full ${
+                                deal.demoCompleted === "YES" ? "bg-green-500" : "bg-amber-500"
+                              }`} />
+                              {deal.demoCompleted === "YES" ? "Demo done" : deal.demoCompleted === "SKIPPED" ? "Demo skipped" : "No demo"}
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>

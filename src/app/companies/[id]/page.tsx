@@ -184,6 +184,20 @@ export default function CompanyDetailPage() {
     dueTime: "",
   });
 
+  // New-contact modal state
+  const [showContactModal, setShowContactModal] = useState(false);
+  const [contactSaving, setContactSaving] = useState(false);
+  const [contactForm, setContactForm] = useState({
+    firstName: "",
+    lastName: "",
+    email: "",
+    mobile: "",
+    jobTitle: "",
+    department: "",
+    isPrimaryContact: false,
+    isDecisionMaker: false,
+  });
+
   // Note form state
   const [showNoteForm, setShowNoteForm] = useState(false);
   const [noteSaving, setNoteSaving] = useState(false);
@@ -324,6 +338,41 @@ export default function CompanyDetailPage() {
       return !!activityForm.dueDate && !!activityForm.dueTime;
     }
     return true;
+  };
+
+  const handleCreateContact = async () => {
+    if (!contactForm.firstName.trim() || !contactForm.lastName.trim()) return;
+    setContactSaving(true);
+    try {
+      const res = await fetch("/api/contacts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...contactForm,
+          companyId: companyId,
+          status: "LEAD",
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to create contact");
+      // Refresh company data to show the new contact
+      const refreshRes = await fetch(`/api/companies/${companyId}`);
+      if (refreshRes.ok) setCompany(await refreshRes.json());
+      setShowContactModal(false);
+      setContactForm({
+        firstName: "",
+        lastName: "",
+        email: "",
+        mobile: "",
+        jobTitle: "",
+        department: "",
+        isPrimaryContact: false,
+        isDecisionMaker: false,
+      });
+    } catch (err) {
+      console.error("Error creating contact:", err);
+    } finally {
+      setContactSaving(false);
+    }
   };
 
   const handleCreateActivity = async () => {
@@ -1803,7 +1852,7 @@ export default function CompanyDetailPage() {
                   )}
                 </h3>
                 <button
-                  onClick={() => router.push(`/contacts/new?companyId=${company.id}&companyName=${encodeURIComponent(company.name)}`)}
+                  onClick={() => setShowContactModal(true)}
                   className="flex items-center gap-1 px-2.5 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-xs font-medium"
                 >
                   <Plus className="w-3.5 h-3.5" /> New
@@ -1840,7 +1889,7 @@ export default function CompanyDetailPage() {
                     </div>
                     <p className="text-xs text-slate-500 mb-2">No contacts yet</p>
                     <button
-                      onClick={() => router.push(`/contacts/new?companyId=${company.id}&companyName=${encodeURIComponent(company.name)}`)}
+                      onClick={() => setShowContactModal(true)}
                       className="text-xs text-indigo-600 hover:text-indigo-700 font-medium"
                     >
                       Add first contact
@@ -1857,6 +1906,127 @@ export default function CompanyDetailPage() {
           </div>
         </div>
       </div>
+      {/* ── New Contact Modal ───────────────────────────────────────── */}
+      {showContactModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+          <div className="bg-white rounded-xl shadow-xl p-6 w-full max-w-md mx-4">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-bold text-slate-900">New Contact</h3>
+              <button
+                onClick={() => setShowContactModal(false)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">First name *</label>
+                  <input
+                    type="text"
+                    value={contactForm.firstName}
+                    onChange={(e) => setContactForm((f) => ({ ...f, firstName: e.target.value }))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+                    autoFocus
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Last name *</label>
+                  <input
+                    type="text"
+                    value={contactForm.lastName}
+                    onChange={(e) => setContactForm((f) => ({ ...f, lastName: e.target.value }))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Job title</label>
+                <input
+                  type="text"
+                  value={contactForm.jobTitle}
+                  onChange={(e) => setContactForm((f) => ({ ...f, jobTitle: e.target.value }))}
+                  placeholder="e.g. Logistics Manager"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Department</label>
+                <input
+                  type="text"
+                  value={contactForm.department}
+                  onChange={(e) => setContactForm((f) => ({ ...f, department: e.target.value }))}
+                  placeholder="e.g. Operations"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Email</label>
+                  <input
+                    type="email"
+                    value={contactForm.email}
+                    onChange={(e) => setContactForm((f) => ({ ...f, email: e.target.value }))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Mobile</label>
+                  <input
+                    type="tel"
+                    value={contactForm.mobile}
+                    onChange={(e) => setContactForm((f) => ({ ...f, mobile: e.target.value }))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center gap-4">
+                <label className="flex items-center gap-2 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={contactForm.isPrimaryContact}
+                    onChange={(e) => setContactForm((f) => ({ ...f, isPrimaryContact: e.target.checked }))}
+                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  Primary contact
+                </label>
+                <label className="flex items-center gap-2 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={contactForm.isDecisionMaker}
+                    onChange={(e) => setContactForm((f) => ({ ...f, isDecisionMaker: e.target.checked }))}
+                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  Decision maker
+                </label>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 mt-5 pt-4 border-t border-slate-100">
+              <button
+                onClick={() => setShowContactModal(false)}
+                disabled={contactSaving}
+                className="px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleCreateContact}
+                disabled={contactSaving || !contactForm.firstName.trim() || !contactForm.lastName.trim()}
+                className="px-4 py-2 text-sm font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50 transition-colors"
+              >
+                {contactSaving ? "Saving…" : "Create Contact"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

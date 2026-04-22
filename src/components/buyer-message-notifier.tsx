@@ -29,7 +29,6 @@ interface Toast {
 }
 
 const POLL_MS = 8000;
-const TOAST_AUTO_DISMISS_MS = 15000;
 
 /**
  * Real-time notifier for buyer questions. Polls every 8s, fires a toast +
@@ -54,9 +53,8 @@ export default function BuyerMessageNotifier() {
   const pushToast = useCallback((msg: BuyerMessage) => {
     const key = `${msg.id}-${Date.now()}`;
     setToasts((prev) => [...prev, { key, message: msg }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.key !== key));
-    }, TOAST_AUTO_DISMISS_MS);
+    // No auto-dismiss — toast persists until manually dismissed or clicked.
+    // Josh: "it has to be dismissed. I don't want it to pop up and disappear."
 
     // Also fire a native browser notification so Richard sees it even if
     // he's switched tabs. This is a no-op until he grants permission.
