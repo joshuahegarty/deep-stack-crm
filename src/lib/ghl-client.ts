@@ -292,9 +292,9 @@ export async function fetchGhlOpportunitiesSince(
     // (Default behaviour of the endpoint has bitten us — deals marked
     // "closed lost" in GHL were missing from the fetch.)
     params.set("status", "all");
-    if (since) {
-      params.set("date", since.toISOString());
-    }
+    // NOTE: date filtering removed — the GHL v2 opportunities/search
+    // endpoint rejects every startDate format we've tried (epoch, ISO).
+    // We fetch all opportunities and filter client-side instead.
 
     const res = await fetch(
       `${V2_BASE}/opportunities/search?${params.toString()}`,
@@ -328,6 +328,15 @@ export async function fetchGhlOpportunitiesSince(
     const nextPage = data.meta?.nextPage;
     if (nextPage == null) break;
     page = nextPage;
+  }
+
+  // Client-side date filter (since the API won't do it for us)
+  if (since) {
+    const sinceMs = since instanceof Date ? since.getTime() : new Date(since).getTime();
+    return all.filter((o) => {
+      const updated = o.updatedAt || o.createdAt;
+      return updated ? new Date(updated).getTime() >= sinceMs : true;
+    });
   }
 
   return all;

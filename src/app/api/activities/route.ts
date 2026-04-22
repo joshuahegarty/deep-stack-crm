@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { recomputeCompanyStatus } from "@/lib/company-status";
+import { pushActivityToCalendar } from "@/lib/google-calendar";
 
 export async function GET(request: NextRequest) {
   try {
@@ -92,6 +93,14 @@ export async function POST(request: NextRequest) {
           console.error("Failed to recompute company status:", err);
         }
       }
+    }
+
+    // Auto-push to Google Calendar if the user has it connected and
+    // the activity has a date (fire-and-forget — don't block the response)
+    if (dueDate) {
+      pushActivityToCalendar(ownerId, activity.id).catch((err) =>
+        console.error("[google-calendar] Auto-push failed:", err)
+      );
     }
 
     return NextResponse.json(activity, { status: 201 });

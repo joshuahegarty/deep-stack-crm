@@ -7,6 +7,7 @@ import Badge from "@/components/badge";
 import {
   Settings, Users, GitBranch, Plus, Pencil, Trash2, X, Check,
   Save, Shield, ChevronUp, ChevronDown, AlertTriangle, User, Library,
+  Mail, Calendar, RefreshCw, Loader2, Unlink,
 } from "lucide-react";
 
 // ── Types ──
@@ -31,7 +32,7 @@ interface UserRecord {
   createdAt: string;
 }
 
-type SettingsTab = "pipeline" | "users";
+type SettingsTab = "pipeline" | "users" | "google";
 
 // ── Pipeline Stages Tab ──
 
@@ -813,6 +814,229 @@ function UserManagementTab() {
   );
 }
 
+// ── Google Integration Tab ──
+
+function GoogleIntegrationTab() {
+  const [status, setStatus] = useState<{
+    connected: boolean;
+    googleEmail: string | null;
+    gmailSyncEnabled: boolean;
+    gmailLastSyncAt: string | null;
+  } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [pulling, setPulling] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
+  const [syncResult, setSyncResult] = useState<string | null>(null);
+  const [pullResult, setPullResult] = useState<string | null>(null);
+
+  const fetchStatus = async () => {
+    try {
+      const res = await fetch("/api/integrations/google/status");
+      if (res.ok) setStatus(await res.json());
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { fetchStatus(); }, []);
+
+  const handleDisconnect = async () => {
+    setDisconnecting(true);
+    try {
+      await fetch("/api/integrations/google/status", { method: "DELETE" });
+      await fetchStatus();
+    } finally {
+      setDisconnecting(false);
+    }
+  };
+
+  const toggleGmailSync = async () => {
+    if (!status) return;
+    const newVal = !status.gmailSyncEnabled;
+    await fetch("/api/integrations/google/status", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ gmailSyncEnabled: newVal }),
+    });
+    setStatus((s) => s ? { ...s, gmailSyncEnabled: newVal } : s);
+  };
+
+  const handleGmailSync = async () => {
+    setSyncing(true);
+    setSyncResult(null);
+    try {
+      const res = await fetch("/api/integrations/google/gmail-sync", { method: "POST" });
+      const data = await res.json();
+      setSyncResult(data.message);
+      await fetchStatus();
+    } catch {
+      setSyncResult("Sync failed");
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const handleCalendarPull = async () => {
+    setPulling(true);
+    setPullResult(null);
+    try {
+      const res = await fetch("/api/integrations/google/calendar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "pull" }),
+      });
+      const data = await res.json();
+      setPullResult(`Imported ${data.imported} event${data.imported === 1 ? "" : "s"}`);
+    } catch {
+      setPullResult("Pull failed");
+    } finally {
+      setPulling(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center gap-2 text-slate-400 py-8">
+        <Loader2 className="w-4 h-4 animate-spin" /> Loading…
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Connection status */}
+      <div className="bg-white border border-slate-200 rounded-xl p-6">
+        <h3 className="text-sm font-semibold text-slate-900 uppercase tracking-wider mb-4">
+          Google Account
+        </h3>
+
+        {status?.connected ? (
+          <div className="space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center">
+                <Check className="w-5 h-5 text-green-600" />
+              </div>
+              <div>
+                <div className="text-sm font-medium text-slate-900">Connected</div>
+                <div className="text-xs text-slate-500">{status.googleEmail}</div>
+              </div>
+              <button
+                onClick={handleDisconnect}
+                disabled={disconnecting}
+                className="ml-auto flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors"
+              >
+                <Unlink className="w-3.5 h-3.5" />
+                {disconnecting ? "Disconnecting…" : "Disconnect"}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-sm text-slate-600">
+              Connect your Google account to sync Calendar events and auto-log Gmail
+              emails against your CRM contacts.
+            </p>
+            <a
+              href="/api/integrations/google/connect"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm font-medium transition-colors"
+            >
+              <Mail className="w-4 h-4" />
+              Connect Google Account
+            </a>
+          </div>
+        )}
+      </div>
+
+      {status?.connected && (
+        <>
+          {/* Google Calendar */}
+          <div className="bg-white border border-slate-200 rounded-xl p-6">
+            <h3 className="text-sm font-semibold text-slate-900 uppercase tracking-wider mb-3">
+              <Calendar className="w-4 h-4 inline mr-2 text-slate-500" />
+              Google Calendar
+            </h3>
+            <p className="text-sm text-slate-600 mb-4">
+              Activities with a due date are automatically pushed to your Google Calendar
+              when created. You can also pull calendar events into the CRM as meeting activities.
+            </p>
+            <div className="flex items-center gap-3">
+              <button
+                onClick={handleCalendarPull}
+                disabled={pulling}
+                className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+              >
+                {pulling ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="w-3.5 h-3.5" />
+                )}
+                {pulling ? "Pulling…" : "Pull Calendar Events"}
+              </button>
+              {pullResult && (
+                <span className="text-xs text-green-600 font-medium">{pullResult}</span>
+              )}
+            </div>
+          </div>
+
+          {/* Gmail sync */}
+          <div className="bg-white border border-slate-200 rounded-xl p-6">
+            <h3 className="text-sm font-semibold text-slate-900 uppercase tracking-wider mb-3">
+              <Mail className="w-4 h-4 inline mr-2 text-slate-500" />
+              Gmail Auto-Log
+            </h3>
+            <p className="text-sm text-slate-600 mb-4">
+              When enabled, Gmail emails from/to people in your CRM are automatically
+              logged as EMAIL activities on the relevant contact or company.
+            </p>
+
+            <div className="flex items-center gap-4 mb-4">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={status.gmailSyncEnabled}
+                  onChange={toggleGmailSync}
+                  className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                <span className="text-sm font-medium text-slate-700">
+                  Enable Gmail auto-logging
+                </span>
+              </label>
+              {status.gmailLastSyncAt && (
+                <span className="text-xs text-slate-400">
+                  Last synced: {new Date(status.gmailLastSyncAt).toLocaleString("en-GB")}
+                </span>
+              )}
+            </div>
+
+            {status.gmailSyncEnabled && (
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={handleGmailSync}
+                  disabled={syncing}
+                  className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+                >
+                  {syncing ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="w-3.5 h-3.5" />
+                  )}
+                  {syncing ? "Syncing…" : "Sync Now"}
+                </button>
+                {syncResult && (
+                  <span className="text-xs text-green-600 font-medium">{syncResult}</span>
+                )}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 // ── Settings Page (Main) ──
 
 export default function SettingsPage() {
@@ -821,6 +1045,7 @@ export default function SettingsPage() {
   const tabs: { id: SettingsTab; label: string; icon: React.ReactNode }[] = [
     { id: "pipeline", label: "Pipeline Stages", icon: <GitBranch className="w-4 h-4" /> },
     { id: "users", label: "User Management", icon: <Users className="w-4 h-4" /> },
+    { id: "google", label: "Google", icon: <Mail className="w-4 h-4" /> },
   ];
 
   return (
@@ -858,6 +1083,7 @@ export default function SettingsPage() {
         <div className="max-w-5xl">
           {activeTab === "pipeline" && <PipelineStagesTab />}
           {activeTab === "users" && <UserManagementTab />}
+          {activeTab === "google" && <GoogleIntegrationTab />}
         </div>
       </div>
     </div>

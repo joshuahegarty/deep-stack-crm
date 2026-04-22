@@ -28,6 +28,15 @@ model User {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
+  // Google integration
+  googleAccessToken   String?
+  googleRefreshToken  String?
+  googleTokenExpiry   DateTime?
+  googleEmail         String?   // The Google account email (may differ from CRM login)
+  gmailSyncEnabled    Boolean   @default(false)
+  gmailLastSyncAt     DateTime?
+  gmailHistoryId      String?   // Gmail incremental sync cursor
+
   // Relations
   companies         Company[]
   deals             Deal[]
@@ -321,6 +330,10 @@ model Activity {
   completedAt DateTime?
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
+
+  // Google Calendar sync
+  googleCalendarEventId String?   // Links to Google Calendar event for two-way sync
+  googleCalendarSynced  Boolean   @default(false)
 
   // Relations
   owner       User     @relation(fields: [ownerId], references: [id])
